@@ -285,4 +285,12 @@ CHANGELOG_ENTRIES = [
             'Opraven pád formuláře vyúčtování, když zůstal jiný dluh nevyplněný.',
         ],
     },
+    {
+        'version': 'v0.30.1',
+        'date': date(2026, 11, 25),
+        'items': [
+            'Ve vyúčtování závodu lze nastavit dluh nižší než součet doplňkových služeb, včetně 0. Platby za služby se podle toho sníží nebo zruší.',
+            'Uložený nulový dluh se při dalším otevření vyúčtování zobrazí jako 0, ne jako původně vypočtená částka.',
+        ],
+    },
 ]
