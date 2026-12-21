@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% load i18n %}
+
+{% block navbar %}{% endblock %}
+
+{% block main_content %}
+    <h1>{{ event.name }} - {% trans "Vyúčtování" %}</h1>
+
+    <div class="alert alert-warning" role="alert">
+        {% trans "V ORISu zatím nejsou výsledky našich závodníků, takže IS nepozná, kdo nestartoval. Vrať se prosím na tento odkaz, až budou zveřejněné." %}
+    </div>
+
+    <a class="btn btn-secondary" href="{{ request.path }}">{% trans "Zkusit znovu" %}</a>
+    <a class="btn btn-warning" href="?without_results=1"
+       onclick="return confirm('{% trans "Opravdu vyplnit dluhy bez výsledků? IS bude počítat s tím, že startovali všichni." %}')">{% trans "Vyplnit i bez výsledků" %}</a>
+{% endblock %}
+
+{% block right-sidebar %}
+{% endblock %}

@@ -98,6 +98,10 @@ class EventBills(View):
         get_object_or_404(Account, leader_key=key)
         event = get_object_or_404(Event, pk=pk)
 
+        without_results = 'without_results' in request.GET
+        if not without_results and event.is_waiting_for_results:
+            return render(request, 'event/event_bills_no_results.html', {'event': event})
+
         # Get sorting parameters from query string
         sort_by = request.GET.get('sort', 'account__registration_number')
         order = request.GET.get('order', 'asc')
@@ -132,6 +136,7 @@ class EventBills(View):
         return render(request, 'event/event_bills.html', {
             'event': event,
             'formset': formset,
+            'without_results': without_results,
             'current_sort': sort_by,
             'current_order': order,
             'event_balance': event_balance,
