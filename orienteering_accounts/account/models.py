@@ -239,6 +239,22 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
     def debts_paid(self):
         return self.balance >= Decimal(0)
 
+    @property
+    def can_enter_races(self) -> bool:
+        """
+        The only rule for entry rights in ORIS: the membership is paid (or its payment is not late yet)
+        AND the balance is above the limit. Every place that restores the rights has to ask here.
+        """
+        membership_ok = self.club_membership_paid or not self.is_late_with_club_membership_payment
+        return membership_ok and self.balance > Decimal(str(settings.MAXIMUM_NEGATIVE_BALANCE))
+
+    def restore_entry_rights(self):
+        self.add_entry_rights_in_oris()
+        if self.is_late_with_club_membership_payment:
+            self.is_late_with_club_membership_payment = False
+            self.save(update_fields=["is_late_with_club_membership_payment"])
+        self.send_entry_rights_restored_info_email()
+
     def add_entry_rights_in_oris(self):
         ORISClient.set_club_entry_rights(self.oris_id, self.oris_club_member_id, can_entry_self=True)
 

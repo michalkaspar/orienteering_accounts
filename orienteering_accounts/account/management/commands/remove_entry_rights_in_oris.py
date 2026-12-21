@@ -19,7 +19,13 @@ class Command(BaseCommand):
         accounts_disabled = []
 
         for account in Account.get_accounts_to_remove_entry_rights_in_oris():
-            account.remove_entry_rights_in_oris()
+            try:
+                account.remove_entry_rights_in_oris()
+            except Exception:
+                # The account stays unmarked, so the next run tries it again
+                logger.exception(f'Failed to remove entry rights for {account} ({account.registration_number})')
+                continue
+
             account.is_late_with_club_membership_payment = True
             account.save(update_fields=['is_late_with_club_membership_payment'])
 
