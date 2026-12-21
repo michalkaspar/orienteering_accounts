@@ -61,17 +61,17 @@ def check_balance(account, old_balance):
     if balance > maximum_threshold:
         if old_balance <= maximum_threshold:
             # Balance was previously at or below max threshold, add back entry rights
+            if not account.can_enter_races:
+                logger.info(
+                    f'ORIS entry rights of {account.full_name} ({account.registration_number}) '
+                    f'stay removed: the debt is paid, the club membership is not.'
+                )
+                return
+
             try:
-                account.add_entry_rights_in_oris()
+                account.restore_entry_rights()
                 logger.info(
                     f'ORIS entry rights restored for {account.full_name} '
-                    f'({account.registration_number}). Balance: {balance}'
-                )
-                
-                # Send unblock notification email
-                account.send_entry_rights_restored_info_email()
-                logger.info(
-                    f'Entry rights restored email sent to {account.full_name} '
                     f'({account.registration_number}). Balance: {balance}'
                 )
             except Exception as e:
@@ -121,15 +121,23 @@ def check_balance(account, old_balance):
 
 def _restore_entry_rights_after_club_membership(account_id):
     account = Account.objects.filter(pk=account_id).first()
-    if account is None or not account.is_late_with_club_membership_payment:
-        # Account deleted before commit, or the flag was already cleared by
-        # an earlier callback in this commit.
+    if account is None or not account.is_late_with_club_membership_payment or not account.club_membership_paid:
+        # Account deleted before commit, the flag was already cleared by an
+        # earlier callback in this commit, or the membership is not covered.
         return
     try:
-        account.add_entry_rights_in_oris()
-        account.is_late_with_club_membership_payment = False
-        account.save(update_fields=['is_late_with_club_membership_payment'])
-        account.send_entry_rights_restored_info_email()
+        if not account.can_enter_races:
+            # The membership is fine now, the debt still blocks the entries
+            account.is_late_with_club_membership_payment = False
+            account.save(update_fields=['is_late_with_club_membership_payment'])
+            account.send_entry_rights_removed_info_email()
+            logger.info(
+                f'ORIS entry rights of {account.full_name} ({account.registration_number}) '
+                f'stay removed: the club membership is paid, the debt is not.'
+            )
+            return
+
+        account.restore_entry_rights()
         logger.info(
             f'ORIS entry rights restored for {account.full_name} '
             f'({account.registration_number}) after club membership payment.'
@@ -151,7 +159,8 @@ def handle_transaction_save(sender, instance, created, **kwargs):
 
     Club membership transactions are excluded from the balance check
     (they don't affect Account.balance) but instead restore ORIS entry
-    rights if the account was marked late on club membership payment.
+    rights if the account was marked late on club membership payment and
+    its balance allows it, see Account.can_enter_races.
 
     All side effects (ORIS calls, emails) run after the current DB
     transaction commits, and are discarded on rollback.

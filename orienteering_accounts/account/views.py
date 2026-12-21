@@ -4,7 +4,6 @@ import jwt
 
 from django import forms
 from django.conf import settings
-from django.contrib import messages
 from django.contrib.auth.forms import PasswordChangeForm, SetPasswordForm
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.contenttypes.models import ContentType
@@ -17,8 +16,6 @@ from django.views import View
 from django.views.generic import CreateView, DetailView, UpdateView, ListView, TemplateView, DeleteView
 from django.utils.translation import ugettext_lazy as _, gettext
 from django_filters.views import FilterView
-
-from requests import HTTPError
 
 from orienteering_accounts.account.filters import AccountFilter
 from orienteering_accounts.account.forms import TransactionAddForm, AccountEditForm, PaymentPeriodForm, \
@@ -204,27 +201,15 @@ class TransactionCreate(LoginRequiredMixin, PermissionsRequiredMixin, CreateView
         return context_data
 
     def form_valid(self, form):
-        try:
-            with transaction.atomic():
-                created_transaction = form.save()
-                Transaction.objects.filter(pk=created_transaction.pk).update(author_name=self.request.user.full_name)
-                ChangeLog.objects.create(
-                    owner_id=self.request.user.pk,
-                    instance_type=ContentType.objects.get_for_model(Transaction),
-                    instance_id=created_transaction.pk,
-                    change_type=ChangeLog.ChangeType.CREATE
-                )
-                account = created_transaction.account
-                if created_transaction.purpose == Transaction.TransactionPurpose.DEBTS \
-                        and account.is_late_with_club_membership_payment:
-                    account.add_entry_rights_in_oris()
-                    account.is_late_with_club_membership_payment = False
-                    account.save()
-        except HTTPError:
-            messages.add_message(
-                self.request,
-                messages.ERROR,
-                _('Transakci nelze přidat, chyba při komunikaci s ORIS.')
+        # Entry rights in ORIS are handled by account/signals.py after the commit
+        with transaction.atomic():
+            created_transaction = form.save()
+            Transaction.objects.filter(pk=created_transaction.pk).update(author_name=self.request.user.full_name)
+            ChangeLog.objects.create(
+                owner_id=self.request.user.pk,
+                instance_type=ContentType.objects.get_for_model(Transaction),
+                instance_id=created_transaction.pk,
+                change_type=ChangeLog.ChangeType.CREATE
             )
 
         return HttpResponseRedirect(self.get_success_url())
