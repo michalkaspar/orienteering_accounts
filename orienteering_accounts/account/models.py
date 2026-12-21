@@ -78,22 +78,186 @@ class Role(BaseModel):
         return cls.objects.get(name="Člen")
 
 
+def end_of_february(year: int) -> date:
+    return date(year, 3, 1) - timedelta(days=1)
+
+
+class MembershipSeason(BaseModel):
+    """Membership fees of one calendar year. Everything that changes between years is edited here, not in the code."""
+
+    year = models.PositiveSmallIntegerField(unique=True, verbose_name=_("Rok"))
+    youth_max_age = models.PositiveSmallIntegerField(
+        default=18, verbose_name=_("Děti a mládež do věku (včetně)"),
+        help_text=_("Počítá se rok sezóny minus ročník narození."),
+    )
+    full_fee_from_age = models.PositiveSmallIntegerField(
+        default=8, verbose_name=_("Plný příspěvek od věku"),
+        help_text=_("Mladší děti (Skobičky) platí nižší příspěvek."),
+    )
+    small_child_fee = models.PositiveIntegerField(
+        null=True, blank=True, verbose_name=_("Skobičky (Kč)"),
+        help_text=_("Děti mladší než věk pro plný příspěvek. Prázdné = platí stejně jako ostatní děti a výzva se jim neposílá."),
+    )
+    youth_fee = models.PositiveIntegerField(verbose_name=_("Děti a mládež (Kč)"))
+    adult_fee = models.PositiveIntegerField(verbose_name=_("Aktivní dospělí (Kč)"))
+    inactive_adult_fee = models.PositiveIntegerField(
+        null=True, blank=True, verbose_name=_("Neaktivní dospělí (Kč)"),
+        help_text=_("Prázdné = v této sezóně se neaktivní členství nenabízí."),
+    )
+    half_fee = models.PositiveIntegerField(
+        null=True, blank=True, verbose_name=_("Pololetní splátka dětí a mládeže (Kč)"),
+        help_text=_("Prázdné = příspěvek nejde platit nadvakrát."),
+    )
+    sibling_discount = models.PositiveIntegerField(default=200, verbose_name=_("Sleva na dítě v rodině (Kč)"))
+    extra_section_fee_youth = models.PositiveIntegerField(
+        default=0, verbose_name=_("Další sekce, děti 4–14 let (Kč)")
+    )
+    extra_section_fee_ob_mtbo = models.PositiveIntegerField(
+        default=0, verbose_name=_("Další sekce OB nebo MTBO, ostatní (Kč)")
+    )
+    extra_section_fee_other = models.PositiveIntegerField(
+        default=0, verbose_name=_("Další sekce LOB nebo Trail-O, ostatní (Kč)")
+    )
+    payment_deadline = models.DateField(verbose_name=_("Termín úhrady"))
+    info_url = models.URLField(
+        blank=True, verbose_name=_("Odkaz na podrobnosti na webu"),
+        default="https://www.skob-zlin.cz/oddil/interni-dokumenty/uhrada-clenskych-prispevku-a-dluhu",
+    )
+    emails_from = models.DateField(verbose_name=_("Výzvy k platbě posílat od"))
+    emails_enabled = models.BooleanField(
+        default=False, verbose_name=_("Posílat e-maily automaticky"),
+        help_text=_("Zapněte až po kontrole částek a náhledu e-mailu."),
+    )
+
+    class Meta:
+        ordering = ("-year",)
+
+    def __str__(self):
+        return str(self.year)
+
+    def get_absolute_url(self):
+        return reverse("accounts:season:list")
+
+    @property
+    def small_child_max_age(self) -> int:
+        return self.full_fee_from_age - 1
+
+    @classmethod
+    def for_year(cls, year: int) -> "MembershipSeason":
+        """Season of the year, or the closest older one when the year has not been set up yet."""
+        season = cls.objects.filter(year__lte=year).first()
+        return season or cls(
+            year=year, youth_max_age=20, youth_fee=5000, adult_fee=2000, half_fee=2500,
+            payment_deadline=end_of_february(year), emails_from=date(year, 1, 1),
+        )
+
+    @classmethod
+    def ensure_for_year(cls, year: int) -> typing.Tuple["MembershipSeason", bool]:
+        """Prepares a new year as a copy of the last one. Its e-mails stay off until somebody checks the amounts."""
+        season = cls.objects.filter(year=year).first()
+        if season:
+            return season, False
+
+        season = cls.for_year(year)
+        shift = year - season.year
+
+        def move(day: date) -> date:
+            if (day.month, day.day) in ((2, 28), (2, 29)):
+                return end_of_february(day.year + shift)
+            return day.replace(year=day.year + shift)
+
+        season.pk = None
+        season._state.adding = True
+        season.payment_deadline = move(season.payment_deadline)
+        season.emails_from = move(season.emails_from)
+        season.year = year
+        season.emails_enabled = False
+        season.save()
+        return season, True
+
+
 class PaymentPeriod(BaseModel):
+    class Kind(models.TextChoices):
+        FULL = "FULL", _("Celý rok")
+        FIRST_HALF = "FIRST_HALF", _("1. pololetí")
+        SECOND_HALF = "SECOND_HALF", _("2. pololetí")
+
+    # Until then the periods were created by hand
+    FIRST_AUTOMATIC_YEAR = 2027
+
     date_from = models.DateField(verbose_name=_("Platnost od"))
     date_to = models.DateField(verbose_name=_("Platnost do"))
+    # Both are filled in only for the periods created automatically
+    year = models.PositiveSmallIntegerField(null=True, editable=False)
+    kind = models.CharField(max_length=20, choices=Kind.choices, blank=True, default="", editable=False)
 
     class Meta:
         ordering = ("-date_to",)
+        constraints = [
+            models.UniqueConstraint(fields=["year", "kind"], name="unique_payment_period_kind_per_year"),
+        ]
 
     def get_absolute_url(self):
         return reverse("accounts:payment_period:list")
 
     def __str__(self):
-        return f"{format_date(self.date_from)} - {format_date(self.date_to)}"
+        dates = f"{format_date(self.date_from)} - {format_date(self.date_to)}"
+        return f"{dates} ({self.get_kind_display()})" if self.kind else dates
 
     @classmethod
     def get_last_period(cls) -> "PaymentPeriod":
         return cls.objects.order_by("-date_to").first()
+
+    @classmethod
+    def ensure_for_year(cls, year: int) -> typing.List["PaymentPeriod"]:
+        """
+        Creates the three periods of the year unless they exist and returns the new ones.
+
+        They last until the end of February of the next year, because the registration in ČSOS ends then:
+        members who paid last year keep their rights while they are paying for the new one.
+        """
+        if year < cls.FIRST_AUTOMATIC_YEAR:
+            return []
+
+        february = end_of_february(year + 1)
+        dates = {
+            cls.Kind.FULL: (date(year, 1, 1), february),
+            cls.Kind.FIRST_HALF: (date(year, 1, 1), date(year, 7, 31)),
+            cls.Kind.SECOND_HALF: (date(year, 8, 1), february),
+        }
+        periods = [
+            cls.objects.get_or_create(year=year, kind=kind, defaults={"date_from": date_from, "date_to": date_to})
+            for kind, (date_from, date_to) in dates.items()
+        ]
+        return [period for period, created in periods if created]
+
+    @classmethod
+    def get_for_payment(cls, account: "Account", year: int, amount: Decimal) -> typing.Optional["PaymentPeriod"]:
+        """Period that a membership payment for the year belongs to. None if the year has no period."""
+        cls.ensure_for_year(year)
+
+        if year < cls.FIRST_AUTOMATIC_YEAR:
+            return cls.objects.filter(kind="", date_from__year=year).first()
+
+        season = MembershipSeason.for_year(year)
+        kind = cls.Kind.FULL
+
+        # Children pay either a half or everything. The closer one counts, a family discount lowers the amount.
+        if (
+            season.half_fee
+            and amount < Decimal(season.half_fee + season.youth_fee) / 2
+            and not account.is_adult_in(year)
+            and not account.is_small_child_in(year)
+        ):
+            first_half_paid = account.transactions.filter(
+                purpose=Transaction.TransactionPurpose.CLUB_MEMBERSHIP,
+                period__year=year,
+                period__kind=cls.Kind.FIRST_HALF,
+            ).exists()
+            is_second_half = first_half_paid or date.today() >= date(year, 8, 1)
+            kind = cls.Kind.SECOND_HALF if is_second_half else cls.Kind.FIRST_HALF
+
+        return cls.objects.get(year=year, kind=kind)
 
 
 class AccountManager(BaseUserManager):
@@ -156,6 +320,11 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
     )
 
     key = models.UUIDField(default=uuid.uuid4)
+
+    is_inactive_member = models.BooleanField(
+        default=False, verbose_name=_("Neaktivní dospělý"),
+        help_text=_("Platí nižší příspěvek, klub mu nepřispívá na startovné."),
+    )
 
     ifperm = LazyPermission()
     objects = AccountManager()
@@ -228,6 +397,18 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
             purpose=Transaction.TransactionPurpose.CLUB_MEMBERSHIP,
             period__date_to__gte=today,
         ).exists()
+
+    def _membership_transactions(self, year: int) -> QuerySet["Transaction"]:
+        return self.transactions.filter(
+            purpose=Transaction.TransactionPurpose.CLUB_MEMBERSHIP, period__date_from__year=year
+        )
+
+    def has_membership_payment(self, year: int) -> bool:
+        return self._membership_transactions(year).exists()
+
+    def owes_second_half(self, year: int) -> bool:
+        kinds = set(self._membership_transactions(year).values_list("period__kind", flat=True))
+        return kinds == {PaymentPeriod.Kind.FIRST_HALF.value}
 
     @property
     def membership_paid_to_date(self):
@@ -345,8 +526,14 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
 
     @property
     def club_membership_variable_symbol(self):
+        return self.get_membership_variable_symbol(datetime.now().year)
+
+    def get_membership_variable_symbol(self, year: int) -> str:
         number = self.registration_number.replace("TZL", "")
-        return f"{datetime.now().year}{number}"
+        return f"{year}{number}"
+
+    def get_membership_qr_url(self, year: int, amount: int) -> str:
+        return f"https://api.paylibo.com/paylibo/generator/czech/image?accountNumber={settings.CLUB_BANK_ACCOUNT_NUMBER}&bankCode={settings.CLUB_BANK_CODE}&amount={amount}&currency=CZK&message={self.club_membership_payment_message}&size=200&vs={self.get_membership_variable_symbol(year)}"
 
     @property
     def club_membership_payment_message(self):
@@ -354,15 +541,22 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
 
     @property
     def club_membership_payment_amount(self):
-        return (
-            Decimal("2000.00").quantize(Decimal(1))
-            if self.is_adult
-            else Decimal("5000.00").quantize(Decimal(1))
-        )
+        return Decimal(self.get_membership_fee(datetime.now().year))
+
+    def get_membership_fee(self, year: int) -> int:
+        season = MembershipSeason.for_year(year)
+        if self.is_small_child_in(year):
+            return season.small_child_fee
+        if not self.is_adult_in(year):
+            return season.youth_fee
+        if self.is_inactive_in(year):
+            return season.inactive_adult_fee
+        return season.adult_fee
 
     @property
     def rest_club_membership_payment_amount(self):
-        return Decimal("2500.00").quantize(Decimal(1))
+        season = MembershipSeason.for_year(datetime.now().year)
+        return Decimal(season.half_fee or 0)
 
     @property
     def debts_payment_amount(self):
@@ -380,13 +574,30 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
 
     @property
     def is_adult(self):
-        current_year = datetime.now().year
+        return self.is_adult_in(datetime.now().year)
+
+    def get_age_in(self, year: int) -> int:
+        """Age reached during the year. ORIS sends the year of birth with two digits."""
         born_year = (
             self.born_year + 2000
-            if self.born_year < current_year - 2000
+            if self.born_year <= datetime.now().year - 2000
             else self.born_year + 1900
         )
-        return current_year - born_year > 20
+        return year - born_year
+
+    def is_adult_in(self, year: int) -> bool:
+        return self.get_age_in(year) > MembershipSeason.for_year(year).youth_max_age
+
+    def is_small_child_in(self, year: int) -> bool:
+        season = MembershipSeason.for_year(year)
+        return season.small_child_fee is not None and self.get_age_in(year) < season.full_fee_from_age
+
+    def is_inactive_in(self, year: int) -> bool:
+        return (
+            self.is_inactive_member
+            and self.is_adult_in(year)
+            and MembershipSeason.for_year(year).inactive_adult_fee is not None
+        )
 
     @property
     def email_recipients(self) -> typing.List[str]:
@@ -398,20 +609,36 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
     def skip_emails(self):
         return self.registration_number in settings.EMAIL_SKIP_REGISTRATION_NUMBERS
 
-    def send_payment_info_email(self):
+    def render_payment_info_email(self, season: MembershipSeason, is_reminder: bool = False) -> str:
+        context = {
+            "account": self,
+            "season": season,
+            "is_reminder": is_reminder,
+            "is_adult": self.is_adult_in(season.year),
+            "is_inactive": self.is_inactive_in(season.year),
+            "is_small_child": self.is_small_child_in(season.year),
+            "youth_born_from": season.year - season.youth_max_age,
+            "youth_born_to": season.year - season.full_fee_from_age,
+            "small_child_born_from": season.year - season.full_fee_from_age + 1,
+            "fee": self.get_membership_fee(season.year),
+            "variable_symbol": self.get_membership_variable_symbol(season.year),
+            "qr_url": self.get_membership_qr_url(season.year, self.get_membership_fee(season.year)),
+            "rights_until": end_of_february(season.year),
+            "club_bank_account_number": f"{settings.CLUB_BANK_ACCOUNT_NUMBER}/{settings.CLUB_BANK_CODE}",
+        }
+        return render_to_string("emails/account_payment_info.html", context)
+
+    def send_payment_info_email(self, season: MembershipSeason = None, is_reminder: bool = False):
         if self.skip_emails:
             return
 
-        context = {
-            "account": self,
-            "club_bank_account_number": f"{settings.CLUB_BANK_ACCOUNT_NUMBER}/{settings.CLUB_BANK_CODE}",
-        }
-
-        html_content = render_to_string("emails/account_payment_info.html", context)
+        season = season or MembershipSeason.for_year(datetime.now().year)
+        html_content = self.render_payment_info_email(season, is_reminder)
+        prefix = "Připomínka: platba" if is_reminder else "Platba"
 
         email_utils.send_email(
             recipient_list=self.email_recipients,
-            subject=f"Platba oddílových příspěvků - {self.full_name} {self.registration_number}",
+            subject=f"{prefix} oddílových příspěvků {season.year} - {self.full_name} {self.registration_number}",
             html_content=html_content,
         )
 
@@ -587,6 +814,9 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
                 str(current_year),
                 str(current_year - 1),
             )
+            if datetime.now().month == 12:
+                # Some members pay for the next year already in December
+                club_membership_variable_symbol_prefixes += (str(current_year + 1),)
 
             if any(
                 prefix in variable_symbol
@@ -612,9 +842,14 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
                         club_membership_variable_symbol_prefixes
                     ):
                         # Membership payment
+                        year = int(variable_symbol[:4])
+                        if year < current_year and account.has_membership_payment(year):
+                            # Last year is paid already: the member only reused the old variable symbol
+                            year = current_year
+
                         transaction_kwargs.update(
                             purpose=Transaction.TransactionPurpose.CLUB_MEMBERSHIP,
-                            period=payment_period,
+                            period=PaymentPeriod.get_for_payment(account, year, Decimal(str(amount))) or payment_period,
                         )
                         purpose = BankTransaction.BankTransactionPurpose.CLUB_MEMBERSHIP
 
@@ -755,6 +990,24 @@ class Transaction(BaseModel):
     @property
     def is_bank_transaction(self) -> bool:
         return self.origin_bank_transaction is not None
+
+
+class MembershipEmail(BaseModel):
+    """Automatic membership e-mail that has been sent, so that nobody gets it twice."""
+
+    class Kind(models.TextChoices):
+        REQUEST = "REQUEST", _("Výzva k platbě")
+        REMINDER = "REMINDER", _("Připomínka")
+        SECOND_HALF = "SECOND_HALF", _("2. pololetí")
+
+    account = models.ForeignKey("account.Account", on_delete=models.CASCADE, related_name="membership_emails")
+    year = models.PositiveSmallIntegerField()
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["account", "year", "kind"], name="unique_membership_email"),
+        ]
 
 
 class BankTransaction(BaseModel):

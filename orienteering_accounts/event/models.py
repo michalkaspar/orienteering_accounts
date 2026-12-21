@@ -367,6 +367,10 @@ class Event(models.Model):
         return True if self.level and self.level.get('oris_id') == settings.ORIS_LEVEL_STAGE else False
 
     @property
+    def is_without_club_contribution(self):
+        return True if self.level and self.level.get('oris_id') in settings.ORIS_LEVELS_WITHOUT_CLUB_CONTRIBUTION else False
+
+    @property
     def is_relay(self):
         return True if self.discipline and self.discipline.get('oris_id') in settings.ORIS_RELAY_RACE_IDS else False
 

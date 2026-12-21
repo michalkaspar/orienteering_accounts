@@ -18,7 +18,7 @@
             <tr>
                 <td class="c-table__cell">
                   {% url 'accounts:payment_period:edit' payment_period.pk as action_edit_url %}
-                  <a href="{{ action_edit_url }}">{{ payment_period.date_from|format_date }} - {{ payment_period.date_to|format_date }}</a>
+                  <a href="{{ action_edit_url }}">{{ payment_period }}</a>
                 </td>
             </tr>
         {% empty %}

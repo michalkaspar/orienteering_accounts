@@ -22,8 +22,8 @@ from requests import HTTPError
 
 from orienteering_accounts.account.filters import AccountFilter
 from orienteering_accounts.account.forms import TransactionAddForm, AccountEditForm, PaymentPeriodForm, \
-    TransactionEditForm
-from orienteering_accounts.account.models import Transaction, Account, PaymentPeriod, BankTransaction
+    TransactionEditForm, MembershipSeasonForm
+from orienteering_accounts.account.models import Transaction, Account, PaymentPeriod, BankTransaction, MembershipSeason
 from orienteering_accounts.account import perms
 from orienteering_accounts.account.forms import RoleForm
 from orienteering_accounts.account.models import Role
@@ -60,6 +60,44 @@ class PaymentPeriodEditView(LoginRequiredMixin, PermissionsRequiredMixin, Update
 
     def get_success_url(self):
         return reverse('accounts:payment_period:list')
+
+
+class MembershipSeasonListView(LoginRequiredMixin, PermissionsRequiredMixin, ListView):
+    template_name = 'account/season/list.html'
+    model = MembershipSeason
+    permissions_required = perms.payment_period_view_perms
+
+
+class MembershipSeasonEditMixin(LoginRequiredMixin, PermissionsRequiredMixin):
+    model = MembershipSeason
+    form_class = MembershipSeasonForm
+    template_name = 'account/season/edit.html'
+    permissions_required = perms.payment_period_edit_perms
+
+    def get_success_url(self):
+        return reverse('accounts:season:list')
+
+
+class MembershipSeasonCreateView(MembershipSeasonEditMixin, CreateView):
+    pass
+
+
+class MembershipSeasonEditView(MembershipSeasonEditMixin, UpdateView):
+    pass
+
+
+class MembershipSeasonPreviewView(LoginRequiredMixin, PermissionsRequiredMixin, View):
+    """The payment e-mail as a made-up member would get it. Sends nothing."""
+    permissions_required = perms.payment_period_view_perms
+
+    def get(self, request, pk, member):
+        season = get_object_or_404(MembershipSeason, pk=pk)
+        age = {'small': season.full_fee_from_age - 1, 'youth': season.youth_max_age}.get(member, season.youth_max_age + 1)
+        account = Account(
+            first_name='Jana', last_name='Ukázková', registration_number='TZL0000',
+            born_year=(season.year - age) % 100, is_inactive_member=member == 'inactive',
+        )
+        return HttpResponse(account.render_payment_info_email(season))
 
 
 class AccountLoginView(LoginView):
