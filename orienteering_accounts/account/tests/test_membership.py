@@ -14,6 +14,7 @@ from model_bakery import baker
 from orienteering_accounts.account.membership import process_club_membership
 from orienteering_accounts.account.models import Account, MembershipEmail, MembershipSeason, PaymentPeriod, Transaction
 from orienteering_accounts.entry.models import Entry
+from orienteering_accounts.event.models import Event
 
 Kind = PaymentPeriod.Kind
 
@@ -179,11 +180,20 @@ class SeasonTestCase(TestCase):
         for born_year, inactive, *expected in cases:
             account = Account(born_year=born_year, is_inactive_member=inactive, registration_number='TZL0001')
             for year, fee in zip((2026, 2027), expected):
-                event = mock.Mock(date=date(year, 5, 1), is_relay=False, is_multi_stage=False, is_stage=False, organizer_1={})
+                event = mock.Mock(date=date(year, 5, 1), is_relay=False, is_multi_stage=False, is_stage=False, is_without_club_contribution=False, organizer_1={})
                 event.get_category_fee.return_value = Decimal(100)
                 entry = mock.Mock(event=event, account=account, fee=100)
                 with self.subTest(born_year=born_year, inactive=inactive, year=year), freeze_time('2027-01-10'):
                     self.assertEqual(Entry.get_feed_after_club_discount(entry), fee)
+
+    def test_everybody_pays_the_whole_entry_fee_outside_the_rankings(self):
+        for level, *expected in ((6, 100, 100), (13, 100, 100), (18, 100, 100), (4, 0, 50)):  # 4 = regional ranking
+            for account, fee in zip((Account(born_year=15), Account(born_year=75)), expected):
+                event = Event(date=date(2027, 1, 16), level={'oris_id': level}, discipline={'oris_id': 2}, organizer_1={})
+                entry = Entry(event=event, account=account, fee=100)
+                with self.subTest(level=level, born_year=account.born_year), \
+                        mock.patch.object(Event, 'get_category_fee', return_value=Decimal(100)):
+                    self.assertEqual(entry.fee_after_club_discount_future, fee)
 
 
 @override_settings(ACCOUNT_CREATED_EMAILS_SEND_TO=['admin@example.com'], EMAIL_SKIP_REGISTRATION_NUMBERS=['TZL9999'])

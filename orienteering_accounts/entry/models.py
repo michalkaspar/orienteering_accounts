@@ -152,10 +152,10 @@ class Entry(models.Model):
 
         if self.event.is_relay or self.event.organizer_1.get("abbr") == "TZL":
             fee = Decimal(0)
-        elif self.event.is_multi_stage or self.event.is_stage or (
+        elif self.event.is_multi_stage or self.event.is_stage or self.event.is_without_club_contribution or (
                 check_started and self.event.did_not_start(self.account.registration_number)
         ):
-            # In case of stage event or runner
+            # Stages, races outside the rankings and runners who did not start: the club does not contribute
             fee = category_entry_fee
         else:
             # The year of the race decides, races are often billed after New Year
