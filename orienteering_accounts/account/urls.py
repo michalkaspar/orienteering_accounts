@@ -29,7 +29,7 @@ season_urlpatterns = ([
     path('', MembershipSeasonListView.as_view(), name='list'),
     path('add/', MembershipSeasonCreateView.as_view(), name='add'),
     path('<int:pk>/edit/', MembershipSeasonEditView.as_view(), name='edit'),
-    re_path(r'^(?P<pk>\d+)/preview/(?P<member>youth|adult|inactive)/$', MembershipSeasonPreviewView.as_view(), name='preview'),
+    re_path(r'^(?P<pk>\d+)/preview/(?P<member>small|youth|adult|inactive)/$', MembershipSeasonPreviewView.as_view(), name='preview'),
 ], 'season')
 
 

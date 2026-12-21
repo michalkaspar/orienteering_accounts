@@ -39,8 +39,8 @@ class MembershipSeasonForm(forms.ModelForm):
     class Meta:
         model = MembershipSeason
         fields = [
-            'year', 'youth_max_age', 'full_fee_from_age', 'youth_fee', 'adult_fee', 'inactive_adult_fee', 'half_fee',
-            'sibling_discount', 'extra_section_fee_youth', 'extra_section_fee_ob_mtbo', 'extra_section_fee_other',
+            'year', 'youth_max_age', 'full_fee_from_age', 'small_child_fee', 'youth_fee', 'adult_fee',
+            'inactive_adult_fee', 'half_fee', 'sibling_discount', 'extra_section_fee_youth', 'extra_section_fee_ob_mtbo', 'extra_section_fee_other',
             'payment_deadline', 'info_url', 'emails_from', 'emails_enabled',
         ]
         widgets = {

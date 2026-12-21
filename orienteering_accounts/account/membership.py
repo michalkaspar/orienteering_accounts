@@ -28,7 +28,9 @@ def get_due_emails(season: MembershipSeason, today: date) -> typing.List[typing.
 
     due = []
     for account in Account.objects.order_by("last_name", "first_name"):
-        if account.skip_emails or not account.email or account.get_age_in(season.year) < season.full_fee_from_age:
+        if account.skip_emails or not account.email:
+            continue
+        if season.small_child_fee is None and account.get_age_in(season.year) < season.full_fee_from_age:
             continue
 
         account_sent = sent[account.pk]

@@ -1,12 +1,9 @@
 from datetime import date
 from decimal import Decimal
-from importlib import import_module
 from io import StringIO
 from types import SimpleNamespace
 from unittest import mock
 
-from django.apps import apps
-from django.apps import apps
 from django.core import mail
 from django.core.management import call_command
 from django.test import TestCase, override_settings
@@ -77,8 +74,7 @@ class FirstNewYearTestCase(TestCase):
 
     def test_members_paid_for_2026_keep_rights_until_the_end_of_february(self):
         paid, unpaid = make_account('0001', 0), make_account('0002', 0)
-        pay(paid, PaymentPeriod.objects.create(date_from=date(2026, 1, 1), date_to=date(2026, 12, 31)))
-        import_module('orienteering_accounts.account.migrations.0030_membership_2027').set_up_2027(apps, None)
+        pay(paid, PaymentPeriod.objects.create(date_from=date(2026, 1, 1), date_to=date(2027, 2, 28)))
 
         for day, expected in (('2027-01-01', [unpaid]), ('2027-02-28', [unpaid]), ('2027-03-01', [paid, unpaid])):
             with self.subTest(day=day), freeze_time(day):
@@ -118,6 +114,17 @@ class PaymentToPeriodTestCase(TestCase):
             self.assertEqual(self._pay_by_bank(account, 2027, 2750).kind, Kind.SECOND_HALF)
             self.assertFalse(account.owes_second_half(2027))
 
+    @freeze_time('2027-02-01')
+    def test_half_or_everything(self):
+        cases = [
+            # born, amount, period
+            (10, 2650, Kind.FIRST_HALF), (10, 2800, Kind.FIRST_HALF), (10, 4900, Kind.FULL), (10, 6000, Kind.FULL),
+            (20, 500, Kind.FULL),  # small children pay once a year
+        ]
+        for number, (born_year, amount, kind) in enumerate(cases, start=1001):
+            with self.subTest(born_year=born_year, amount=amount):
+                self.assertEqual(self._pay_by_bank(make_account(number, born_year), 2027, amount).kind, kind)
+
     @freeze_time('2027-09-10')
     def test_new_member_in_autumn_pays_the_second_half(self):
         self.assertEqual(self._pay_by_bank(make_account('0801', 10), 2027, 2750).kind, Kind.SECOND_HALF)
@@ -140,7 +147,7 @@ class SeasonTestCase(TestCase):
     def test_fee_by_age_and_season(self):
         cases = [
             # born, 2026, 2027
-            (6, 5000, 3000), (7, 5000, 3000), (8, 5000, 3000), (9, 5000, 5500), (15, 5000, 5500), (75, 2000, 3000),
+            (6, 5000, 3000), (7, 5000, 3000), (8, 5000, 3000), (9, 5000, 5500), (19, 5000, 5500), (20, 5000, 500), (75, 2000, 3000),
         ]
         for born_year, fee_2026, fee_2027 in cases:
             for today in ('2026-12-28', '2027-01-10'):  # the season decides, not today's date
@@ -208,9 +215,13 @@ class MembershipEmailsTestCase(TestCase):
         pay(self.child, get_period(2027))
         make_account('9999', 0)  # on the skip list
         make_account('0002', 0, is_active=False)
-        make_account('2001', 20)  # small child, pays a different fee
         make_account('0003', 0, email=None)
         self.assertEqual(self._run('2027-01-04'), [])
+
+    def test_small_child_without_its_own_fee_gets_nothing(self):
+        make_account('2001', 20)
+        MembershipSeason.objects.filter(year=2027).update(small_child_fee=None)
+        self.assertEqual([to for to, _ in self._run('2027-01-04')], ['0801@example.com'])
 
     def test_no_request_after_the_deadline(self):
         self.assertEqual(self._run('2027-02-16'), [])
@@ -252,14 +263,19 @@ class MembershipEmailsTestCase(TestCase):
         self.assertEqual(self._run('2028-01-10'), [])  # members wait until the amounts are checked
 
     def test_text(self):
+        make_account('2001', 20)
         make_account('7501', 75)
         make_account('7502', 75, is_inactive_member=True)
         self._run('2027-01-04')
         body = {message.to[0]: message.body for message in mail.outbox}
-        for text in ('ročník 2009 a mladší', '15.02.2027', '28.02.2027', 'Částka (bez rodinných slev): 5500', '20270801', '2750'):
+        for text in ('ročníky 2009–2019', 'ročník 2020 a mladší', '15.02.2027', '28.02.2027', 'Částka (bez rodinných slev): 5500', '20270801', '2750'):
             self.assertIn(text, body['0801@example.com'])
         self.assertIn('Částka: 3000', body['7501@example.com'])
         self.assertIn('Částka: 1500', body['7502@example.com'])
+        self.assertIn('Částka: 500 Kč', body['2001@example.com'])
+        for text in ('nadvakrát', 'platí sleva'):
+            self.assertIn(text, body['0801@example.com'])
+            self.assertNotIn(text, body['2001@example.com'])
         for text in body.values():
             self.assertNotIn('2026', text)
 
@@ -271,7 +287,7 @@ class SeasonViewsTestCase(TestCase):
         self.urls = [
             reverse('accounts:season:list'), reverse('accounts:season:add'),
             reverse('accounts:season:edit', args=[self.season.pk]),
-        ] + [reverse('accounts:season:preview', args=[self.season.pk, member]) for member in ('youth', 'adult', 'inactive')]
+        ] + [reverse('accounts:season:preview', args=[self.season.pk, member]) for member in ('small', 'youth', 'adult', 'inactive')]
 
     def _login(self, *permissions):
         role = baker.make('account.Role', name='Test')
@@ -286,7 +302,7 @@ class SeasonViewsTestCase(TestCase):
 
     def test_admin_sees_the_pages(self):
         self._login('view_payment_period', 'edit_payment_period')
-        for url, text in zip(self.urls, ('5500', 'emails_enabled', '2027-02-15', '5500 Kč', '3000 Kč', '1500 Kč')):
+        for url, text in zip(self.urls, ('5500', 'emails_enabled', '2027-02-15', 'Částka: 500 Kč', '5500 Kč', '3000 Kč', '1500 Kč')):
             with self.subTest(url=url):
                 self.assertContains(self.client.get(url), text)
 

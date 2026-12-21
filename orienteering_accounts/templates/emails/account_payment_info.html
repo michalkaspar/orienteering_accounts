@@ -7,28 +7,31 @@
     {% if is_reminder %}<b>zatím neevidujeme platbu oddílových příspěvků</b>{% else %}prosíme o platbu oddílových příspěvků{% endif %} pro sezonu {{ season.year }} za závodníka {{ account.full_name }} {{ account.registration_number }}.<br>
     <br>
     <b>Příspěvky na rok {{ season.year }}:</b><br>
-    děti a mládež do {{ season.youth_max_age }} let (ročník {{ youth_born_from }} a mladší): {{ season.youth_fee }} Kč<br>
-    {% if season.inactive_adult_fee is not None %}aktivní dospělí: {{ season.adult_fee }} Kč<br>
+    děti a mládež do {{ season.youth_max_age }} let ({% if season.small_child_fee is not None %}ročníky {{ youth_born_from }}–{{ youth_born_to }}{% else %}ročník {{ youth_born_from }} a mladší{% endif %}): {{ season.youth_fee }} Kč<br>
+    {% if season.small_child_fee is not None %}Skobičky (ročník {{ small_child_born_from }} a mladší): {{ season.small_child_fee }} Kč<br>
+    {% endif %}    {% if season.inactive_adult_fee is not None %}aktivní dospělí: {{ season.adult_fee }} Kč<br>
     neaktivní dospělí: {{ season.inactive_adult_fee }} Kč<br>
     {% else %}dospělí: {{ season.adult_fee }} Kč<br>
     {% endif %}<br>
     Termín úhrady je <b>{{ season.payment_deadline|format_date }}</b>, abychom stihli registraci na novou sezonu.<br>
     <br>
-    {% if not is_adult %}{% if season.sibling_discount %}Na dítě v rodině platí sleva {{ season.sibling_discount }} Kč.<br>
+    {% if is_small_child %}Pokud dítě začalo pravidelně trénovat, napiš nám před zaplacením.<br>
+    <br>
+    {% elif not is_adult %}{% if season.sibling_discount %}Na dítě v rodině platí sleva {{ season.sibling_discount }} Kč.<br>
     {% endif %}{% if season.half_fee %}Příspěvek jde zaplatit i nadvakrát, {{ season.half_fee }} Kč teď a {{ season.half_fee }} Kč do 31. 7. {{ season.year }}.<br>
     {% endif %}<br>
     {% elif season.inactive_adult_fee is not None %}Neaktivní dospělý má registraci v ČSOS, tréninky a klubovnu, ale klub mu nepřispívá na startovné ani na dopravu. {% if is_inactive %}Takhle tě teď evidujeme. Pokud chceš být aktivní, odepiš nám.{% else %}Pokud chceš být neaktivní, odepiš nám před zaplacením.{% endif %}<br>
     <br>
     {% endif %}{% if season.info_url %}Podrobnosti najdeš po přihlášení na našem <a href="{{ season.info_url }}">webu</a>.<br>
     <br>
-    {% endif %}Registrace do jedné sekce (typicky OB) je v ceně příspěvků. Každá další sekce se započítá do dluhů: OB nebo MTBO {{ season.extra_section_fee_ob_mtbo }} Kč, LOB nebo Trail-O {{ season.extra_section_fee_other }} Kč, děti do 14 let {{ season.extra_section_fee_youth }} Kč.<br>
+    {% endif %}Registrace do jedné sekce (typicky OB) je v ceně příspěvků. Každá další sekce se započítá do dluhů: OB nebo MTBO {{ season.extra_section_fee_ob_mtbo }} Kč, LOB nebo Trail-O {{ season.extra_section_fee_other }} Kč, děti 4–14 let {{ season.extra_section_fee_youth }} Kč v každé sekci, děti do 3 let zdarma.<br>
     Do závodní sezony budou členové zaregistrováni až po zaplacení příspěvků. Náklady na případnou dodatečnou registraci strhneme z kreditů.<br>
     <br>
     {% trans "Pokud bude někdo žádat potvrzení kvůli příspěvku od VZP, prosím kontaktujte Michaelu Hančíkovou na adrese" %} <a href="mailto:m.hancikova99@gmail.com">m.hancikova99@gmail.com</a>. {% trans "Do e-mailu prosím uveďte" %} <b>jméno závodníka, datum narození a datum, kdy byla platba provedena.</b> {% trans "Po připsání částky na klubový účet vám e-mailem zašleme potvrzení s datem transakce." %}<br>
     <br>
     <b>Příspěvky můžeš zaplatit pomocí následujících platebních údajů:</b><br>
     Číslo účtu: {{ club_bank_account_number }}<br>
-    Částka{% if not is_adult %} (bez rodinných slev){% endif %}: {{ fee }} Kč<br>
+    Částka{% if not is_adult and not is_small_child %} (bez rodinných slev){% endif %}: {{ fee }} Kč<br>
     Zpráva pro příjemce: {{ account.club_membership_payment_message }}<br>
     Variabilní symbol: {{ variable_symbol }}<br>
     QR kód:<br>

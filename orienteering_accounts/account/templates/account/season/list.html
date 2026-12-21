@@ -11,6 +11,7 @@
       <thead>
         <tr>
           <th scope="col">{% trans "Rok" %}</th>
+          <th scope="col">{% trans "Skobičky" %}</th>
           <th scope="col">{% trans "Děti a mládež" %}</th>
           <th scope="col">{% trans "Aktivní dospělí" %}</th>
           <th scope="col">{% trans "Neaktivní dospělí" %}</th>
@@ -23,12 +24,14 @@
         {% for season in object_list %}
             <tr>
                 <td><a href="{% url 'accounts:season:edit' season.pk %}">{{ season.year }}</a></td>
+                <td>{% if season.small_child_fee is not None %}{{ season.small_child_fee }} Kč ({% trans "do" %} {{ season.small_child_max_age }} {% trans "let" %}){% else %}-{% endif %}</td>
                 <td>{{ season.youth_fee }} Kč ({% trans "do" %} {{ season.youth_max_age }} {% trans "let" %})</td>
                 <td>{{ season.adult_fee }} Kč</td>
                 <td>{% if season.inactive_adult_fee is not None %}{{ season.inactive_adult_fee }} Kč{% else %}-{% endif %}</td>
                 <td>{{ season.payment_deadline|format_date }}</td>
                 <td>{% if season.emails_enabled %}{% trans "zapnuté" %}{% else %}{% trans "vypnuté" %}{% endif %}</td>
                 <td>
+                    {% if season.small_child_fee is not None %}<a href="{% url 'accounts:season:preview' season.pk 'small' %}">{% trans "Skobička" %}</a>,{% endif %}
                     <a href="{% url 'accounts:season:preview' season.pk 'youth' %}">{% trans "dítě" %}</a>,
                     <a href="{% url 'accounts:season:preview' season.pk 'adult' %}">{% trans "dospělý" %}</a>,
                     <a href="{% url 'accounts:season:preview' season.pk 'inactive' %}">{% trans "neaktivní" %}</a>

@@ -92,7 +92,11 @@ class MembershipSeason(BaseModel):
     )
     full_fee_from_age = models.PositiveSmallIntegerField(
         default=8, verbose_name=_("Plný příspěvek od věku"),
-        help_text=_("Mladším dětem se výzva k platbě sama neposílá."),
+        help_text=_("Mladší děti (Skobičky) platí nižší příspěvek."),
+    )
+    small_child_fee = models.PositiveIntegerField(
+        null=True, blank=True, verbose_name=_("Skobičky (Kč)"),
+        help_text=_("Děti mladší než věk pro plný příspěvek. Prázdné = platí stejně jako ostatní děti a výzva se jim neposílá."),
     )
     youth_fee = models.PositiveIntegerField(verbose_name=_("Děti a mládež (Kč)"))
     adult_fee = models.PositiveIntegerField(verbose_name=_("Aktivní dospělí (Kč)"))
@@ -106,7 +110,7 @@ class MembershipSeason(BaseModel):
     )
     sibling_discount = models.PositiveIntegerField(default=200, verbose_name=_("Sleva na dítě v rodině (Kč)"))
     extra_section_fee_youth = models.PositiveIntegerField(
-        default=0, verbose_name=_("Další sekce, děti do 14 let (Kč)")
+        default=0, verbose_name=_("Další sekce, děti 4–14 let (Kč)")
     )
     extra_section_fee_ob_mtbo = models.PositiveIntegerField(
         default=0, verbose_name=_("Další sekce OB nebo MTBO, ostatní (Kč)")
@@ -133,6 +137,10 @@ class MembershipSeason(BaseModel):
 
     def get_absolute_url(self):
         return reverse("accounts:season:list")
+
+    @property
+    def small_child_max_age(self) -> int:
+        return self.full_fee_from_age - 1
 
     @classmethod
     def for_year(cls, year: int) -> "MembershipSeason":
@@ -231,10 +239,16 @@ class PaymentPeriod(BaseModel):
         if year < cls.FIRST_AUTOMATIC_YEAR:
             return cls.objects.filter(kind="", date_from__year=year).first()
 
-        half_fee = MembershipSeason.for_year(year).half_fee
+        season = MembershipSeason.for_year(year)
         kind = cls.Kind.FULL
 
-        if half_fee and amount <= half_fee and not account.is_adult_in(year):
+        # Children pay either a half or everything. The closer one counts, a family discount lowers the amount.
+        if (
+            season.half_fee
+            and amount < Decimal(season.half_fee + season.youth_fee) / 2
+            and not account.is_adult_in(year)
+            and not account.is_small_child_in(year)
+        ):
             first_half_paid = account.transactions.filter(
                 purpose=Transaction.TransactionPurpose.CLUB_MEMBERSHIP,
                 period__year=year,
@@ -531,6 +545,8 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
 
     def get_membership_fee(self, year: int) -> int:
         season = MembershipSeason.for_year(year)
+        if self.is_small_child_in(year):
+            return season.small_child_fee
         if not self.is_adult_in(year):
             return season.youth_fee
         if self.is_inactive_in(year):
@@ -572,6 +588,10 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
     def is_adult_in(self, year: int) -> bool:
         return self.get_age_in(year) > MembershipSeason.for_year(year).youth_max_age
 
+    def is_small_child_in(self, year: int) -> bool:
+        season = MembershipSeason.for_year(year)
+        return season.small_child_fee is not None and self.get_age_in(year) < season.full_fee_from_age
+
     def is_inactive_in(self, year: int) -> bool:
         return (
             self.is_inactive_member
@@ -596,7 +616,10 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
             "is_reminder": is_reminder,
             "is_adult": self.is_adult_in(season.year),
             "is_inactive": self.is_inactive_in(season.year),
+            "is_small_child": self.is_small_child_in(season.year),
             "youth_born_from": season.year - season.youth_max_age,
+            "youth_born_to": season.year - season.full_fee_from_age,
+            "small_child_born_from": season.year - season.full_fee_from_age + 1,
             "fee": self.get_membership_fee(season.year),
             "variable_symbol": self.get_membership_variable_symbol(season.year),
             "qr_url": self.get_membership_qr_url(season.year, self.get_membership_fee(season.year)),

@@ -92,7 +92,7 @@ class MembershipSeasonPreviewView(LoginRequiredMixin, PermissionsRequiredMixin, 
 
     def get(self, request, pk, member):
         season = get_object_or_404(MembershipSeason, pk=pk)
-        age = season.youth_max_age if member == 'youth' else season.youth_max_age + 1
+        age = {'small': season.full_fee_from_age - 1, 'youth': season.youth_max_age}.get(member, season.youth_max_age + 1)
         account = Account(
             first_name='Jana', last_name='Ukázková', registration_number='TZL0000',
             born_year=(season.year - age) % 100, is_inactive_member=member == 'inactive',
