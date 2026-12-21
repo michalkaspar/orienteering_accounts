@@ -18,6 +18,8 @@ class Command(BaseCommand):
 
             logger.info('Finished importing events from ORIS')
 
+            Event.remove_payments_of_cancelled_events()
+
             logger.info('Started reconciling event entries from ORIS')
 
             Event.reconcile_entries_from_oris()
