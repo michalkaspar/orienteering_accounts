@@ -2,16 +2,18 @@ import json
 import typing
 import uuid
 import logging
+import re
 from collections import defaultdict
 
 from datetime import datetime, date, timedelta
+from functools import partial
 from decimal import Decimal
 
 import redis
 from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
-from django.db import models
+from django.db import models, transaction as db_transaction
 from django.db.models import Sum, QuerySet, Q, Max
 from django.db.models.functions import Coalesce
 from django.template.loader import render_to_string
@@ -29,6 +31,9 @@ from orienteering_accounts.rb.models import Transaction as BankTransactionSchema
 
 
 logger = logging.getLogger(__name__)
+
+# Prefix (kind of the payment) + four digits of the registration number, nothing around
+VARIABLE_SYMBOL_PATTERN = re.compile(r"(\d{4})(\d{4})", re.ASCII)
 
 
 class LazyPermission(object):
@@ -365,6 +370,39 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
         return Decimal("2500.00").quantize(Decimal(1))
 
     @property
+    def minimum_membership_payment_amount(self):
+        """Children and youth may pay in two halves"""
+        if self.is_adult:
+            return self.club_membership_payment_amount
+        return self.rest_club_membership_payment_amount
+
+    def _uncovered_membership_payments(self) -> QuerySet["Transaction"]:
+        return self.transactions.filter(
+            purpose=Transaction.TransactionPurpose.CLUB_MEMBERSHIP,
+            period__isnull=True,
+            origin_bank_transaction__isnull=False,
+            created__year=datetime.now().year,
+        )
+
+    def covers_membership(self, amount: Decimal, period: PaymentPeriod) -> bool:
+        """
+        Whether a new payment, together with the earlier incomplete ones of this year, pays the membership.
+        If it does, the earlier payments get the period as well.
+        """
+        if self.transactions.filter(
+            purpose=Transaction.TransactionPurpose.CLUB_MEMBERSHIP, period=period
+        ).exists():
+            return True
+
+        earlier = self._uncovered_membership_payments()
+        total = amount + sum((payment.amount for payment in earlier), Decimal(0))
+        if total < self.minimum_membership_payment_amount:
+            return False
+
+        earlier.update(period=period)
+        return True
+
+    @property
     def debts_payment_amount(self):
         if self.balance >= 0:
             return Decimal("0")
@@ -517,6 +555,23 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
             html_content=html_content,
         )
 
+    def send_partial_membership_payment_email(self, amount):
+        """Runs after the commit, an e-mail failure must not cost the payment."""
+        context = {
+            "account": self,
+            "amount": amount,
+            "minimum": self.minimum_membership_payment_amount,
+        }
+
+        try:
+            email_utils.send_email(
+                recipient_list=settings.EVENT_PAYMENT_EMAILS_SEND_TO,
+                subject=f"Neúplný příspěvek - {self.full_name} {self.registration_number}",
+                html_content=render_to_string("emails/partial_membership_payment.html", context),
+            )
+        except Exception:
+            logger.exception(f"Failed to send partial membership payment email for {self.registration_number}")
+
     def get_absolute_url(self):
         return reverse("accounts:detail", args=[self.pk])
 
@@ -588,14 +643,14 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
                 str(current_year - 1),
             )
 
-            if any(
-                prefix in variable_symbol
-                for prefix in debts_variable_symbol_prefixes
+            variable_symbol = variable_symbol.strip().lstrip("0")
+            match = VARIABLE_SYMBOL_PATTERN.fullmatch(variable_symbol)
+            prefix, registration_number = match.groups() if match else (None, None)
+
+            if prefix in (
+                debts_variable_symbol_prefixes
                 + club_membership_variable_symbol_prefixes
             ):
-                variable_symbol = variable_symbol.strip().lstrip("0")
-                registration_number = variable_symbol[4:]
-
                 account = cls.all_objects.filter(
                     registration_number=f"TZL{registration_number}"
                 ).first()
@@ -608,9 +663,7 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
                         "author_name": "Systém",
                     }
 
-                    if variable_symbol.startswith(
-                        club_membership_variable_symbol_prefixes
-                    ):
+                    if prefix in club_membership_variable_symbol_prefixes:
                         # Membership payment
                         transaction_kwargs.update(
                             purpose=Transaction.TransactionPurpose.CLUB_MEMBERSHIP,
@@ -676,6 +729,18 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
         # Only create account transaction if we found a matching account and transaction was newly created
         if created and account and charged:
             transaction_kwargs["origin_bank_transaction"] = bank_transaction_obj
+
+            if (
+                purpose == BankTransaction.BankTransactionPurpose.CLUB_MEMBERSHIP
+                and transaction_kwargs["period"]
+                and not account.covers_membership(Decimal(str(amount)), transaction_kwargs["period"])
+            ):
+                # The money is recorded, but without a period the membership does not count as paid
+                transaction_kwargs["period"] = None
+                db_transaction.on_commit(
+                    partial(account.send_partial_membership_payment_email, amount)
+                )
+
             account.transactions.create(**transaction_kwargs)
 
     @property

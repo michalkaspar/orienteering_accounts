@@ -121,9 +121,9 @@ def check_balance(account, old_balance):
 
 def _restore_entry_rights_after_club_membership(account_id):
     account = Account.objects.filter(pk=account_id).first()
-    if account is None or not account.is_late_with_club_membership_payment:
-        # Account deleted before commit, or the flag was already cleared by
-        # an earlier callback in this commit.
+    if account is None or not account.is_late_with_club_membership_payment or not account.club_membership_paid:
+        # Account deleted before commit, the flag was already cleared by an
+        # earlier callback in this commit, or the membership is not covered.
         return
     try:
         account.add_entry_rights_in_oris()

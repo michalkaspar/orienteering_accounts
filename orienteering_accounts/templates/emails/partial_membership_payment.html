@@ -1,0 +1,14 @@
+{% extends "emails/base.html" %}
+{% load i18n %}
+
+{% block body %}
+    {% trans "Ahoj," %}<br>
+    <br>
+    {% trans "od člena" %} {{ account.full_name }} ({{ account.registration_number }}) {% trans "přišel příspěvek" %} {{ amount }} {% trans "Kč. Je nižší než" %} {{ minimum }} {% trans "Kč, proto IS platbu uložil, ale příspěvky nebere jako zaplacené." %}
+    <br>
+    <br>
+    {% trans "Pokud je částka v pořádku (například rodinná sleva), otevři v IS účet člena, u platby zvol Upravit a vyber období. Tím se příspěvky označí jako zaplacené. Jinak se prosím ozvi členovi, ať zbytek doplatí se stejným variabilním symbolem. Platby se sečtou samy." %}
+    <br>
+    <br>
+    {% trans "Odkaz do IS: " %}<a href="https://is.skob-zlin.cz{% url "accounts:detail" account.pk %}">{{ account.full_name }}</a>
+{% endblock %}
