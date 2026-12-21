@@ -3,6 +3,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from urllib.parse import urljoin
 
+import requests
 from django.conf import settings
 from django.db import models, transaction
 from django.db.models import Q, QuerySet
@@ -14,7 +15,7 @@ from django.utils.translation import ugettext_lazy as _
 
 from orienteering_accounts.account.models import Account
 from orienteering_accounts.entry.models import Entry
-from orienteering_accounts.oris.client import ORISClient
+from orienteering_accounts.oris.client import ORISClient, ORISRateLimitExceeded
 from orienteering_accounts.core.utils import emails as email_utils
 from orienteering_accounts.oris import choices as oris_choices
 from orienteering_accounts.oris.exchange_rates import get_exchange_rate_to_czk
@@ -378,7 +379,38 @@ class Event(models.Model):
     def results(self) -> typing.Dict[str, Result]:
         return ORISClient.get_event_results(self.oris_id)
 
+    @property
+    def has_results(self) -> bool:
+        try:
+            return bool(self.results)
+        except (requests.RequestException, ORISRateLimitExceeded):
+            logger.warning(f'Failed to fetch results of event {self}', exc_info=True)
+            self.results = {}  # do not ask again for every entry
+            return False
+
+    @property
+    def is_training(self) -> bool:
+        return (
+            (self.level or {}).get('oris_id') in settings.ORIS_TRAINING_LEVEL_IDS
+            or (self.discipline or {}).get('oris_id') in settings.ORIS_TRAINING_DISCIPLINE_IDS
+        )
+
+    @property
+    def is_waiting_for_results(self) -> bool:
+        """
+        Whether the bills should wait: without results nobody knows who did not start.
+
+        A multi-stage event has results only at its stages and its fees do not depend on them.
+        """
+        if self.bills_solved or self.is_training or self.is_multi_stage:
+            return False
+        return not self.has_results
+
     def did_not_start(self, registration_number: str) -> bool:
+        if not self.has_results:
+            # Missing results do not mean that nobody started
+            return False
+
         result = self.results.get(registration_number)
 
         if not result:
