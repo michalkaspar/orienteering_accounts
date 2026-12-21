@@ -12,7 +12,7 @@ from django.utils import timezone
 from django.utils.functional import cached_property
 from django.utils.translation import ugettext_lazy as _
 
-from orienteering_accounts.account.models import Account
+from orienteering_accounts.account.models import Account, Transaction
 from orienteering_accounts.entry.models import Entry
 from orienteering_accounts.oris.client import ORISClient
 from orienteering_accounts.core.utils import emails as email_utils
@@ -139,6 +139,15 @@ class Event(models.Model):
             if detail_changed:
                 instance._refresh_from_oris()
 
+            if instance.cancelled:
+                # Its estimated debts are removed by remove_payments_of_cancelled_events
+                return
+
+            if existing is not None and existing.cancelled:
+                # The event takes place after all: start over, the estimated debts are created with the entries
+                instance.entries.filter(transactions__isnull=True).delete()
+                entries_changed = True
+
             if not instance.date or instance.date < today:
                 # Past events are in the window only so their detail stays
                 # fresh; re-syncing their entries could delete bill history.
@@ -152,6 +161,11 @@ class Event(models.Model):
             if instance.should_be_handled():
                 instance.handled = True
                 instance.save(update_fields=['handled'])
+
+    @classmethod
+    def remove_payments_of_cancelled_events(cls):
+        """Removes the estimated debts. Bills confirmed by the leader stay, the organizer may keep a part of the fee."""
+        Transaction.objects.filter(origin_entry__event__cancelled=True, is_future=True).delete()
 
     @classmethod
     def upsert_from_oris(cls, event):
@@ -180,6 +194,7 @@ class Event(models.Model):
 
         events = cls.objects.filter(
             handled=True,
+            cancelled=False,
             date__gte=timezone.localdate(),
         ).filter(
             Q(entries_synced_at__isnull=True) | Q(entries_synced_at__lt=stale_before)
@@ -214,6 +229,7 @@ class Event(models.Model):
         for event in cls.objects.filter(
             processing_state=cls.ProcessingType.UNPROCESSED,
             handled=True,
+            cancelled=False,
             entry_date_1__lte=timezone.now()
         ):
             logger.info(f'Sending payment email for event {event}.')
@@ -276,6 +292,7 @@ class Event(models.Model):
             processing_state=cls.ProcessingType.LEADER_EMAIL_SENT,
             leader__isnull=False,
             handled=True,
+            cancelled=False,
             date__lt=timezone.localdate()
         ):
             logger.info(f'Sending debts email to leader for event {event}.')
@@ -307,6 +324,7 @@ class Event(models.Model):
             processing_state=cls.ProcessingType.PAYMENT_INFO_EMAIL_SENT,
             leader__isnull=False,
             handled=True,
+            cancelled=False,
             entry_date_1__lte=timezone.now(),
             entries__services_only=False
         ).distinct():
