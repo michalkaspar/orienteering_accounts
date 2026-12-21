@@ -28,6 +28,7 @@
                   {% endifperm %}
                   {% ifperm view_payment_period %}
                     <a class="dropdown-item" href="{% url "accounts:payment_period:list" %}">{% trans "Platební období" %}</a>
+                    <a class="dropdown-item" href="{% url "accounts:season:list" %}">{% trans "Příspěvky podle roku" %}</a>
                   {% endifperm %}
                   {% ifperm view_bank_transaction_list %}
                       <a class="dropdown-item" href="{% url "accounts:bank_transactions" %}">{% trans "Bankovní transakce" %}</a>

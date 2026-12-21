@@ -1,51 +1,44 @@
 {% extends "emails/base.html" %}
-{% load i18n event %}
+{% load i18n event core %}
 
 {% block body %}
-    {% trans "Ahoj," %}<br>
+    Ahoj,<br>
     <br>
-    {% trans "prosíme o platbu oddílových příspěvků pro nadcházející sezonu 2026 za závodníka " %}{{ account.full_name }} {{ account.registration_number }}.
+    {% if is_reminder %}<b>zatím neevidujeme platbu oddílových příspěvků</b>{% else %}prosíme o platbu oddílových příspěvků{% endif %} pro sezonu {{ season.year }} za závodníka {{ account.full_name }} {{ account.registration_number }}.<br>
     <br>
+    <b>Příspěvky na rok {{ season.year }}:</b><br>
+    děti a mládež do {{ season.youth_max_age }} let (ročník {{ youth_born_from }} a mladší): {{ season.youth_fee }} Kč<br>
+    {% if season.inactive_adult_fee is not None %}aktivní dospělí: {{ season.adult_fee }} Kč<br>
+    neaktivní dospělí: {{ season.inactive_adult_fee }} Kč<br>
+    {% else %}dospělí: {{ season.adult_fee }} Kč<br>
+    {% endif %}<br>
+    Termín úhrady je <b>{{ season.payment_deadline|format_date }}</b>, abychom stihli registraci na novou sezonu.<br>
     <br>
-    {% trans "Příspěvky pro letošní rok jsou stanoveny, stejně jako loni, pro děti a mládež (ročníky narození do roku 2006 - včetně) na 5.000 Kč, pro ostatní 2.000 Kč. Z důvodů registrace závodníků na novou sezonu je termín úhrady do"%} <b>20. 2. 2026.</b>
+    {% if not is_adult %}{% if season.sibling_discount %}Na dítě v rodině platí sleva {{ season.sibling_discount }} Kč.<br>
+    {% endif %}{% if season.half_fee %}Příspěvek jde zaplatit i nadvakrát, {{ season.half_fee }} Kč teď a {{ season.half_fee }} Kč do 31. 7. {{ season.year }}.<br>
+    {% endif %}<br>
+    {% elif season.inactive_adult_fee is not None %}Neaktivní dospělý má registraci v ČSOS, tréninky a klubovnu, ale klub mu nepřispívá na startovné ani na dopravu. {% if is_inactive %}Takhle tě teď evidujeme. Pokud chceš být aktivní, odepiš nám.{% else %}Pokud chceš být neaktivní, odepiš nám před zaplacením.{% endif %}<br>
     <br>
+    {% endif %}{% if season.info_url %}Podrobnosti najdeš po přihlášení na našem <a href="{{ season.info_url }}">webu</a>.<br>
     <br>
-    {% trans "Detailní informace o oddílových příspěvcích najdete po přihlášení na našem " %}<a href="https://www.skob-zlin.cz/oddil/interni-dokumenty/uhrada-clenskych-prispevku-a-dluhu">{% trans "webu." %}</a>
+    {% endif %}Registrace do jedné sekce (typicky OB) je v ceně příspěvků. Každá další sekce se započítá do dluhů: OB nebo MTBO {{ season.extra_section_fee_ob_mtbo }} Kč, LOB nebo Trail-O {{ season.extra_section_fee_other }} Kč, děti do 14 let {{ season.extra_section_fee_youth }} Kč.<br>
+    Do závodní sezony budou členové zaregistrováni až po zaplacení příspěvků. Náklady na případnou dodatečnou registraci strhneme z kreditů.<br>
     <br>
+    {% trans "Pokud bude někdo žádat potvrzení kvůli příspěvku od VZP, prosím kontaktujte Michaelu Hančíkovou na adrese" %} <a href="mailto:m.hancikova99@gmail.com">m.hancikova99@gmail.com</a>. {% trans "Do e-mailu prosím uveďte" %} <b>jméno závodníka, datum narození a datum, kdy byla platba provedena.</b> {% trans "Po připsání částky na klubový účet vám e-mailem zašleme potvrzení s datem transakce." %}<br>
     <br>
+    <b>Příspěvky můžeš zaplatit pomocí následujících platebních údajů:</b><br>
+    Číslo účtu: {{ club_bank_account_number }}<br>
+    Částka{% if not is_adult %} (bez rodinných slev){% endif %}: {{ fee }} Kč<br>
+    Zpráva pro příjemce: {{ account.club_membership_payment_message }}<br>
+    Variabilní symbol: {{ variable_symbol }}<br>
+    QR kód:<br>
+    <img alt="QR platba" src="{{ qr_url }}"/><br>
     <br>
-    {% trans "Registrace do jedné Sekce (typicky OB) je v ceně příspěvků. Registrace do každé další sekce (MTBO, LOB, Trail-O) je zpoplatněna částkou 200 Kč (bude započítáno do dluhů)." %}
+    <b>Je nezbytné použít uvedený variabilní symbol, jinak nedojde k automatickému spárování transakce.</b><br>
     <br>
-    {% trans "Do závodní sezony budou členové zaregistrováni až po zaplacení příspěvků. Náklady spojené s případnou dodatečnou registrací budou členům klubu strženy z kreditů." %}
+    Pokud tvou platbu nezaevidujeme do {{ rights_until|format_date }}, nebudeš se moct v ORISu přihlašovat na závody.<br>
     <br>
+    Děkujeme za platbu.<br>
     <br>
-    {% trans "Pokud bude někdo žádat potvrzení kvůli příspěvku od VZP, prosím kontaktujte Michaelu Hančíkovou na adrese" %} <a href="mailto:m.hancikova99@gmail.com">m.hancikova99@gmail.com</a>. {% trans "Do e-mailu prosím uveďte" %} <b>jméno závodníka, datum narození a datum, kdy byla platba provedena.</b> {% trans "Po připsání částky na klubový účet vám e-mailem zašleme potvrzení s datem transakce." %}
-    <br>
-    <br>
-    <b>{% trans "Příspěvky můžeš zaplatit pomocí následujících platebních údajů:" %}</b>
-    <br>
-    {% trans "Číslo účtu: " %}{{ club_bank_account_number }}
-    <br>
-    {% trans "Částka (bez rodinných slev): " %}{{ account.club_membership_payment_amount }} {% trans "Kč" %}
-    <br>
-    {% trans "Zpráva pro příjemce: " %}{{ account.club_membership_payment_message }}
-    <br>
-    {% trans "Variabilní symbol: " %}{{ account.club_membership_variable_symbol }}
-    <br>
-    {% trans "QR kód: " %}
-    <br>
-    <img alt="QR platba" src="{{ account.club_membership_payment_qr_url }}"/>
-    <br>
-    <br>
-    <b>{% trans "Je nezbytné použít uvedený variabilní symbol, jinak nedojde k automatickému spárování transakce." %}</b>
-    <br>
-    <br>
-    {% trans "Pokud tvou platbu nezaevidujeme do " %}<b>20. 2. 2026</b>{% trans ", nebude ti umožněno se v ORISu přihlašovat na závody." %}
-    <br>
-    <br>
-    {% trans "Děkujeme za platbu." %}
-    <br>
-    <br>
-    {% trans "Za SKOB Zlín, Michal Kašpar, administrátor IS." %}
-
+    Za SKOB Zlín, Michal Kašpar, administrátor IS.
 {% endblock %}

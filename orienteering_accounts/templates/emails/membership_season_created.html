@@ -1,0 +1,13 @@
+{% extends "emails/base.html" %}
+{% load i18n %}
+
+{% block body %}
+    Ahoj,<br>
+    <br>
+    IS připravil příspěvky na rok {{ season.year }}. Částky jsou zatím opsané z minulého roku.<br>
+    <br>
+    Zkontrolujte prosím částky, věkovou hranici a termín, podívejte se na náhled e-mailu a pak zapněte automatické odesílání:<br>
+    <a href="https://{{ domain }}{% url "accounts:season:edit" season.pk %}">Příspěvky {{ season.year }}</a><br>
+    <br>
+    Dokud to neuděláte, výzvy k platbě se nepošlou.
+{% endblock %}

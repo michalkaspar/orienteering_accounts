@@ -7,7 +7,7 @@ from django.db import models
 from django.forms import ModelForm
 from django.utils.translation import ugettext_lazy as _
 
-from orienteering_accounts.account.models import Transaction, Role, Permission, Account, PaymentPeriod
+from orienteering_accounts.account.models import Transaction, Role, Permission, Account, PaymentPeriod, MembershipSeason
 
 
 class LoginForm(AuthenticationForm):
@@ -32,6 +32,32 @@ class PaymentPeriodForm(forms.ModelForm):
             'date_from': forms.DateInput(attrs={'class':'form-control', 'type':'date'}),
             'date_to': forms.DateInput(attrs={'class':'form-control', 'type':'date'})
         }
+
+
+class MembershipSeasonForm(forms.ModelForm):
+
+    class Meta:
+        model = MembershipSeason
+        fields = [
+            'year', 'youth_max_age', 'full_fee_from_age', 'youth_fee', 'adult_fee', 'inactive_adult_fee', 'half_fee',
+            'sibling_discount', 'extra_section_fee_youth', 'extra_section_fee_ob_mtbo', 'extra_section_fee_other',
+            'payment_deadline', 'info_url', 'emails_from', 'emails_enabled',
+        ]
+        widgets = {
+            'payment_deadline': forms.DateInput(format='%Y-%m-%d', attrs={'class': 'form-control', 'type': 'date'}),
+            'emails_from': forms.DateInput(format='%Y-%m-%d', attrs={'class': 'form-control', 'type': 'date'}),
+        }
+
+    def clean(self):
+        cleaned_data = super().clean()
+        year = cleaned_data.get('year')
+
+        for field in ('payment_deadline', 'emails_from'):
+            # The variable symbol is made of the year, so nothing may be sent before it starts
+            if year and cleaned_data.get(field) and cleaned_data[field].year != year:
+                self.add_error(field, _('Datum musí být v roce, pro který příspěvky platí'))
+
+        return cleaned_data
 
 
 class TransactionEditForm(forms.ModelForm):
@@ -83,7 +109,7 @@ class AccountEditForm(ModelForm):
 
     class Meta:
         model = Account
-        fields = ['role', 'email', 'email2', 'is_active', 'clubroom_chip_number']
+        fields = ['role', 'email', 'email2', 'is_active', 'is_inactive_member', 'clubroom_chip_number']
 
 
 class RoleForm(ModelForm):

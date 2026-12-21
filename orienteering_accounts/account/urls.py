@@ -1,11 +1,12 @@
-from django.urls import path, include
+from django.urls import path, re_path, include
 
 from orienteering_accounts.account.views import (
     AccountListView, AccountExportView, AccountDetailView, AccountEditView, TransactionCreate, RoleListView,
     RoleAddView, RoleEditView, AccountTransactionsEmbeddedView, AccountTransactionsView, PaymentPeriodEditView,
     PaymentPeriodListView,
     PaymentPeriodCreateView, TransactionEdit, TransactionDelete, ClubroomChipNumberView, ClubroomChipNumberExportView,
-    BankTransactionListView, AllBankTransactionsView, AccountPasswordSetView
+    BankTransactionListView, AllBankTransactionsView, AccountPasswordSetView, MembershipSeasonListView,
+    MembershipSeasonCreateView, MembershipSeasonEditView, MembershipSeasonPreviewView
 )
 
 app_name = 'accounts'
@@ -24,6 +25,14 @@ payment_period_urlpatterns = ([
 ], 'payment_period')
 
 
+season_urlpatterns = ([
+    path('', MembershipSeasonListView.as_view(), name='list'),
+    path('add/', MembershipSeasonCreateView.as_view(), name='add'),
+    path('<int:pk>/edit/', MembershipSeasonEditView.as_view(), name='edit'),
+    re_path(r'^(?P<pk>\d+)/preview/(?P<member>youth|adult|inactive)/$', MembershipSeasonPreviewView.as_view(), name='preview'),
+], 'season')
+
+
 urlpatterns = [
     path('', AccountListView.as_view(), name='list'),
     path('export/', AccountExportView.as_view(), name='export'),
@@ -31,6 +40,7 @@ urlpatterns = [
     path('clubroom-chip-list/export/', ClubroomChipNumberExportView.as_view(), name='clubroom_chip_list_export'),
     path('role/', include(role_urlpatterns)),
     path('payment_period/', include(payment_period_urlpatterns)),
+    path('season/', include(season_urlpatterns)),
     path('<int:pk>/', AccountDetailView.as_view(), name='detail'),
     path('<int:pk>/edit/', AccountEditView.as_view(), name='edit'),
     path('<int:pk>/password-change/', AccountPasswordSetView.as_view(), name='password_change'),
