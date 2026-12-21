@@ -76,6 +76,18 @@ class EntryBillFormAdditionalServicesTestCase(TestCase):
     def _entry_amount(self):
         return self.entry.transactions.get(purpose=Transaction.TransactionPurpose.ENTRY).amount
 
+    def test_other_debt_does_not_touch_service_transactions(self):
+        for other_debt, note in (('40', 'Doprava'), ('60', 'Doprava a jídlo')):
+            form = EntryBillForm({'debt': '1000', 'other_debt': other_debt, 'debt_note': note}, instance=self.entry)
+            self.assertTrue(form.is_valid(), form.errors)
+            form.save()
+
+            self.assertEqual(self._service_amounts(), {'Ubytování': Decimal(-850), 'Oběd': Decimal(-150)})
+            other = self.entry.transactions.filter(
+                purpose=Transaction.TransactionPurpose.ENTRY_OTHER
+            ).exclude(author_name='System').get()
+            self.assertEqual((other.amount, other.note, other.account), (-Decimal(other_debt), note, self.entry.account))
+
     def test_zero_debt_deletes_service_transactions(self):
         self._save('0')
         self.assertEqual(self._service_amounts(), {})
