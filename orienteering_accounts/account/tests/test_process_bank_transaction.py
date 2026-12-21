@@ -315,8 +315,9 @@ class ProcessBankTransactionTestCase(TestCase):
             amount_value=500.0,
             variable_symbol='20261234'
         )
-        
-        with freeze_time("2026-02-06"):
+        mock_add_to_google.side_effect = lambda: Account.all_objects.update(removed_from_google_workspace=False)
+
+        with freeze_time("2026-02-06"), self.captureOnCommitCallbacks(execute=True):
             Account.process_bank_transaction(bank_transaction, self.payment_period)
         
         # Verify Google Workspace group was called
