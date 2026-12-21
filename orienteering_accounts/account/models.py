@@ -523,25 +523,35 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
     def add_to_google_workspace_group(
         self, group_email: str = settings.GOOGLE_GROUP_MEMBERS
     ):
-        google_client.add_member(self.email, group_email=group_email)
-        if self.email2:
-            google_client.add_member(self.email2, group_email=group_email)
+        for email in filter(None, self.email_recipients):
+            google_client.add_member(email, group_email=group_email)
         self.removed_from_google_workspace = False
         self.save(update_fields=["removed_from_google_workspace"])
 
     def remove_from_google_workspace_group(
         self,
         group_email: str = settings.GOOGLE_GROUP_MEMBERS,
-        email: str = None,
-        email2: str = None,
+        emails: typing.List[str] = None,
     ):
-        email = email or self.email
-        email2 = email2 or self.email2
-        google_client.delete_member(email, group_email=group_email)
-        if email2:
-            google_client.delete_member(email2, group_email=group_email)
-        self.removed_from_google_workspace = True
-        self.save(update_fields=["removed_from_google_workspace"])
+        """
+        Without ``emails`` the member leaves the group, otherwise only the given old addresses do.
+        An address that another active member (typically of the same family) still uses stays there.
+        """
+        member_leaves = emails is None
+
+        for email in filter(None, self.email_recipients if member_leaves else emails):
+            users = Account.objects.filter(
+                Q(email__iexact=email) | Q(email2__iexact=email),
+                removed_from_google_workspace=False,
+            )
+            if member_leaves:
+                users = users.exclude(pk=self.pk)
+            if not users.exists():
+                google_client.delete_member(email, group_email=group_email)
+
+        if member_leaves:
+            self.removed_from_google_workspace = True
+            self.save(update_fields=["removed_from_google_workspace"])
 
     @classmethod
     def process_bank_transaction(

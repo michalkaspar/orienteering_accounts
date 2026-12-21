@@ -141,19 +141,16 @@ class AccountEditView(LoginRequiredMixin, PermissionsRequiredMixin, UpdateView):
 
     def form_valid(self, form: AccountEditForm):
         response = super().form_valid(form)
-        if 'is_active'in form.changed_data and not self.object.is_active:
+        emails = [self.object.email, self.object.email2]
+        emails_before = [form.email_before, form.email2_before]
+        if emails != emails_before:
+            self.object.remove_from_google_workspace_group(
+                emails=[email for email in emails_before if email not in emails]
+            )
+            if self.object.is_active and not self.object.removed_from_google_workspace:
+                self.object.add_to_google_workspace_group()
+        if 'is_active' in form.changed_data and not self.object.is_active:
             self.object.remove_from_google_workspace_group()
-        if form.email_before != self.object.email:
-            self.object.remove_from_google_workspace_group(email=form.email_before)
-            self.object.add_to_google_workspace_group()
-        if form.email2_before != self.object.email2:
-            if not self.object.email2:
-                self.object.remove_from_google_workspace_group(email2=form.email2_before)
-            elif not form.email2_before:
-                self.object.add_to_google_workspace_group()
-            else:
-                self.object.remove_from_google_workspace_group(email2=form.email2_before)
-                self.object.add_to_google_workspace_group()
         return response
 
 
