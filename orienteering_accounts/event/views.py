@@ -21,7 +21,7 @@ from orienteering_accounts.event.models import Event
 from orienteering_accounts.account import perms
 from orienteering_accounts.oris.client import ORISClient
 
-from django.utils.translation import ugettext_lazy as _
+from django.utils.translation import gettext_lazy as _
 
 
 class EventList(LoginRequiredMixin, FilterView):

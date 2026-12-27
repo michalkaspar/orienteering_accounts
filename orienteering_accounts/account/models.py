@@ -16,7 +16,7 @@ from django.db.models import Sum, QuerySet, Q, Max
 from django.db.models.functions import Coalesce
 from django.template.loader import render_to_string
 from django.urls import reverse
-from django.utils.translation import ugettext_lazy as _
+from django.utils.translation import gettext_lazy as _
 
 from orienteering_accounts.core.models import BaseModel
 from orienteering_accounts.core.templatetags.core import format_date
