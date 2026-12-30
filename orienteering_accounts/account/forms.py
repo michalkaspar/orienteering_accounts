@@ -5,7 +5,7 @@ from django import forms
 from django.conf import settings
 from django.core.cache import cache
 from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm, SetPasswordForm
-from django.core.validators import MinValueValidator
+from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
 from django.utils import timezone
 from django.forms import ModelForm
@@ -41,6 +41,19 @@ def _give_back(keys):
         except Exception:
             # The cache is down. The counter expires on its own, the response must not change.
             logger.exception('Giving back the password link counter %s failed.', key)
+
+
+class LoginCodeForm(forms.Form):
+    # Not an IntegerField: it would drop leading zeros.
+    code = forms.CharField(
+        label=_('Kód z e-mailu'),
+        strip=True,
+        validators=[RegexValidator(r'^\d{4}$', _('Kód má čtyři číslice.'))],
+        widget=forms.TextInput(attrs={
+            'class': 'form-control', 'inputmode': 'numeric', 'autocomplete': 'one-time-code',
+            'maxlength': '4', 'autofocus': True,
+        }),
+    )
 
 
 class PasswordLinkRequestForm(forms.Form):
@@ -196,7 +209,7 @@ class RoleForm(ModelForm):
 
     class Meta:
         model = Role
-        fields = ['name', 'permissions']
+        fields = ['name', 'permissions', 'requires_email_2fa']
 
 
 class BankTransactionAssignForm(forms.Form):

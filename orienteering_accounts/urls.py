@@ -20,7 +20,7 @@ from django.urls import path, include
 from oauth2_provider import urls as oauth2_urls
 
 from orienteering_accounts.account.views import AccountLoginView, PasswordLinkRequestView, PasswordLinkSentView, \
-    PasswordLinkConfirmView
+    PasswordLinkConfirmView, LoginCodeView
 from orienteering_accounts.core.views import SettingsEdit, PrivacyPolicyView, TermsOfServiceView, ChangelogView
 
 # Only what the WordPress login needs: no token revocation, introspection or RP-initiated logout.
@@ -32,6 +32,7 @@ oidc_urlpatterns = [
 
 urlpatterns = [
     path('login/', AccountLoginView.as_view(), name='login'),
+    path('login/code/', LoginCodeView.as_view(), name='login_code'),
     path('password/', PasswordLinkRequestView.as_view(), name='password_reset'),
     path('password/sent/', PasswordLinkSentView.as_view(), name='password_reset_done'),
     path('password/<uidb64>/<token>/', PasswordLinkConfirmView.as_view(), name='password_reset_confirm'),

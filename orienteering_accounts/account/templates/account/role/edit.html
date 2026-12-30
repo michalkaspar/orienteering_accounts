@@ -1,3 +1,13 @@
 {% extends 'edit.html' %}{% load i18n forms %}
 
 {% block title %}{% trans "Role" %}{% endblock %}
+
+{% block form_fields %}
+    {% if accounts_without_email %}
+        <div class="alert alert-warning">
+            {% trans "S povinným kódem z e-mailu se nepřihlásí členové bez e-mailu:" %}
+            {% for account in accounts_without_email %}{{ account.full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}
+        </div>
+    {% endif %}
+    {{ block.super }}
+{% endblock %}

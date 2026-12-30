@@ -227,6 +227,23 @@ class OidcTestCase(TestCase):
             self.assertEqual(self.client.get(url).status_code, 404, url)
             self.assertEqual(self.client.post(url).status_code, 404, url)
 
+    def test_password_grant_is_closed(self):
+        self.account.set_password('Xk29!hdjq')
+        self.account.save()
+        application = Application.objects.create(
+            name='Password app',
+            client_type=Application.CLIENT_CONFIDENTIAL,
+            authorization_grant_type=Application.GRANT_PASSWORD,
+            algorithm='RS256',
+            client_secret=CLIENT_SECRET,
+        )
+        response = self.client.post('/o/token/', {
+            'grant_type': 'password', 'username': 'ZLN8001', 'password': 'Xk29!hdjq',
+            'client_id': application.client_id, 'client_secret': CLIENT_SECRET,
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertNotIn('access_token', response.json())
+
     def test_management_urls_are_not_exposed(self):
         self.client.force_login(self.account)
         self.assertEqual(self.client.get('/o/applications/').status_code, 404)

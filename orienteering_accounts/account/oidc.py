@@ -32,6 +32,10 @@ class AccountOAuth2Validator(OAuth2Validator):
             claims["role"] = account.role.name
         return claims
 
+    def validate_user(self, username, password, client, request, *args, **kwargs):
+        # The password grant would log in on password alone and skip the e-mail code.
+        return False
+
     def validate_code(self, client_id, code, client, request, *args, **kwargs):
         # The grant's user is loaded through the base manager, so a deactivated account still resolves.
         if not super().validate_code(client_id, code, client, request, *args, **kwargs):
