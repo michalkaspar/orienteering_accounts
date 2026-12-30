@@ -184,6 +184,7 @@ class AccountEditForm(ModelForm):
         fields = ['role', 'email', 'email2', 'is_active', 'is_inactive_member', 'is_member_without_registration',
                   'clubroom_chip_number']
         labels = {'is_active': 'Aktivní'}
+        help_texts = {'email': _('Každou noc se přepíše e-mailem z ORISu. Natrvalo ho změníš v Osobních údajích.')}
 
 
 class RoleForm(ModelForm):
