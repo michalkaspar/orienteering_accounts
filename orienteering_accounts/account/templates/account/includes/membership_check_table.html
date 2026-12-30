@@ -1,7 +1,8 @@
 {% load i18n core %}
 <h2 class="h4 mt-4">{{ title }} ({{ members|length }})</h2>
 {% if members %}
-<table class="table table-striped table-bordered">
+<div class="table-responsive">
+<table class="table table-stack">
     <thead>
         <tr>
             <th scope="col">{% trans "Jméno" %}</th>
@@ -27,6 +28,7 @@
         {% endfor %}
     </tbody>
 </table>
+</div>
 {% else %}
 <p>{% trans "Nikdo." %}</p>
 {% endif %}

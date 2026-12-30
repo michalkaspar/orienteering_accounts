@@ -1,91 +1,40 @@
 {% extends "base.html" %}{% load i18n transaction core account %}
 
 {% block main_content %}
-    <div class="row mb-3">
-        <div class="col-md-6 d-flex align-items-center">
-            <h2 class="mb-0">{{ object.full_name }}</h2>
+    <div class="page-header">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <h1>{{ object.full_name }}</h1>
             {% if object.membership_paid_to_date %}
-                {% if object.club_membership_paid %}
-                    <span class="badge bg-success ms-2">{% trans "Příspěvky do" %} {{ object.membership_paid_to_date|format_date }}</span>
-                {% else %}
-                    <span class="badge bg-danger ms-2">{% trans "Příspěvky do" %} {{ object.membership_paid_to_date|format_date }}</span>
-                {% endif %}
+                <span class="badge {% if object.club_membership_paid %}bg-success{% else %}bg-danger{% endif %}">{% trans "Příspěvky do" %} {{ object.membership_paid_to_date|format_date }}</span>
             {% else %}
-                <span class="badge bg-danger ms-2">{% trans "Příspěvky nezaplaceny" %}</span>
+                <span class="badge bg-danger">{% trans "Příspěvky nezaplaceny" %}</span>
             {% endif %}
         </div>
-        <div class="col-md-6 text-end">
-        {% ifperm edit_account %}
+        <div class="page-header__actions">
+            {% ifperm edit_account %}
                 <a class="btn btn-secondary" href="{% url "accounts:edit" object.pk %}">{% trans "Upravit" %}</a>
-        {% endifperm %}
-        {% ifperm edit_account %}
                 <a class="btn btn-secondary" href="{% url "accounts:password_change" object.pk %}">{% trans "Změna hesla" %}</a>
-        {% endifperm %}
-        {% ifperm add_transaction %}
+            {% endifperm %}
+            {% ifperm add_transaction %}
                 <a class="btn btn-success" href="{% url "accounts:transaction_add" object.pk %}">{% trans "Přidat transakci" %}</a>
-        {% endifperm %}
+            {% endifperm %}
         </div>
     </div>
-    <div class="row mb-3">
-        <div class="col-md-6">
-            <strong>{% trans "Registrační číslo" %}:</strong> {{ object.registration_number }}
-        </div>
-        <div class="col-md-6">
-            <strong>{% trans "Licence" %}:</strong> {{ object.licence }}
-        </div>
-    </div>
-    <div class="row mb-3">
-        <div class="col-md-6">
-            <strong>{% trans "Křestní jméno" %}:</strong> {{ object.first_name }}
-        </div>
-        <div class="col-md-6">
-            <strong>{% trans "Příjmení" %}:</strong> {{ object.last_name }}
-        </div>
-    </div>
-    <div class="row mb-3">
-        <div class="col-md-6">
-            <strong>{% trans "Email" %}:</strong> {{ object.email }}
-        </div>
-        <div class="col-md-6">
-            <strong>{% trans "Pohlaví" %}:</strong> {{ object.gender }}
-        </div>
-    </div>
-    {% if object.email2 %}
-    <div class="row mb-3">
-        <div class="col-md-6">
-            <strong>{% trans "Email2" %}:</strong> {{ object.email2 }}
-        </div>
-        <div class="col-md-6">
-            <strong>{% trans "Ročník" %}:</strong> {{ object.born_year }}
-        </div>
-    </div>
-    {% else %}
-    <div class="row mb-3">
-        <div class="col-md-6">
-            <strong>{% trans "Ročník" %}:</strong> {{ object.born_year }}
-        </div>
-        <div class="col-md-6">
-            <strong>{% trans "SI Čip" %}:</strong> {{ object.si }}
-        </div>
-    </div>
-    {% endif %}
-    {% if object.email2 %}
-    <div class="row mb-3">
-        <div class="col-md-6">
-            <strong>{% trans "SI Čip" %}:</strong> {{ object.si }}
-        </div>
-    </div>
-    {% endif %}
-    {% if object.ranking %}
-    <div class="row mb-3">
-        <div class="col-12">
-            <strong>{% trans "Ranking" %}:</strong> {% trans "Datum" %} {{ object.ranking.date|format_date }}, {% trans "Umístění" %} {{ object.ranking.index }}, {% trans "Body" %} {{ object.ranking.points }}, {% trans "Minule" %} {{ object.ranking.last_index }}
-        </div>
-    </div>
-    {% endif %}
-    <div class="row">
-        <div class="col">
-            {% include "account/includes/transactions.html" %}
-        </div>
-    </div>
+
+    <dl class="panel facts">
+        <div><dt>{% trans "Registrační číslo" %}</dt><dd>{{ object.registration_number }}</dd></div>
+        <div><dt>{% trans "Licence" %}</dt><dd>{{ object.licence|default:"-" }}</dd></div>
+        <div><dt>{% trans "Ročník" %}</dt><dd>{{ object.born_year|default:"-" }}</dd></div>
+        <div><dt>{% trans "Pohlaví" %}</dt><dd>{{ object.gender|default:"-" }}</dd></div>
+        <div><dt>{% trans "SI Čip" %}</dt><dd>{{ object.si|default:"-" }}</dd></div>
+        <div><dt>{% trans "Email" %}</dt><dd>{{ object.email|default:"-" }}</dd></div>
+        {% if object.email2 %}
+            <div><dt>{% trans "Email2" %}</dt><dd>{{ object.email2 }}</dd></div>
+        {% endif %}
+        {% if object.ranking %}
+            <div><dt>{% trans "Ranking" %} ({{ object.ranking.date|format_date }})</dt><dd>{{ object.ranking.index }}. {% trans "místo" %}, {{ object.ranking.points }} {% trans "bodů" %}, {% trans "minule" %} {{ object.ranking.last_index }}.</dd></div>
+        {% endif %}
+    </dl>
+
+    {% include "account/includes/transactions.html" %}
 {% endblock %}

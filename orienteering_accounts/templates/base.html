@@ -20,6 +20,7 @@
         <!-- Stylesheet -->
         <link rel="stylesheet" href="{% static 'css/bootstrap.min.css' %}">
         <link rel="stylesheet" href="{% static 'fontawesome-free-5.15.2-web/css/all.css' %}">
+        <link rel="stylesheet" href="{% static 'css/skob.css' %}">
         {% endblock stylesheets %}
 
         {% block scripts %}
@@ -27,6 +28,7 @@
             <script src="{% static 'js/popper.min.js' %}"></script>
             <script src="{% static 'js/bootstrap.min.js' %}"></script>
             <script src="{% static 'js/core.js' %}"></script>
+            <script src="{% static 'js/tables.js' %}"></script>
         {% endblock scripts %}
     </head>
     <body>
@@ -35,7 +37,7 @@
             {% include "navbar.html" %}
         {% endif %}
         {% endblock %}
-        <div class="container" style="max-width: 1280px; padding-top: 20px; padding-bottom: 15px;">
+        <main class="page">
             {% if messages %}
             <ul class="messages">
                 {% for message in messages %}
@@ -43,37 +45,30 @@
                 {% endfor %}
             </ul>
             {% endif %}
-            <div class="row">
-                {% if not request.user.is_anonymous %}
-                <div class="col-12 col-md-10">
-                {% else %}
-                <div class="col-12">
-                {% endif %}
-                    {% block main_content %}
-                    {% endblock main_content %}
-                </div>
-                {% if not request.user.is_anonymous %}
-                {% block right-sidebar %}
-                    {% ifperm view_change_log %}
-                        <div class="col-12 col-md-2 d-none d-md-block" style="border-left: 2px solid black;">
-                            <h3>{% trans "Historie změn:" %}</h3>
-                            <div class="container">
-                            {% for change_log in request.user.change_logs.all %}
-                                <div class="row">{{ change_log|safe }}</div>
-                                <hr style="margin-top: 5px; margin-bottom: 5px; border-width: 2px;">
-                            {% empty %}
-                                <div class="row">{% trans "Žádné změny" %}</div>
-                            {% endfor %}
-                            </div>
-                        </div>
-                    {% endifperm %}
-                {% endblock %}
-                {% endif %}
-            </div>
-        </div>
-        
+
+            {% block main_content %}
+            {% endblock main_content %}
+
+            {% if not request.user.is_anonymous %}
+            {% block right-sidebar %}
+                {% ifperm view_change_log %}
+                    <details class="history">
+                        <summary>{% trans "Historie změn" %}</summary>
+                        <ul>
+                        {% for change_log in request.user.change_logs.all %}
+                            <li>{{ change_log|safe }}</li>
+                        {% empty %}
+                            <li>{% trans "Žádné změny" %}</li>
+                        {% endfor %}
+                        </ul>
+                    </details>
+                {% endifperm %}
+            {% endblock %}
+            {% endif %}
+        </main>
+
         {% block footer %}
-        <footer class="footer mt-5 py-4 bg-light border-top">
+        <footer class="skob-footer">
             <div class="container" style="max-width: 1280px;">
                 <div class="row">
                     <div class="col-md-4">
@@ -86,16 +81,16 @@
                     <div class="col-md-4">
                         <h5>{% trans "Odkazy" %}</h5>
                         <ul class="list-unstyled">
-                            <li><a href="https://skob-zlin.cz/" target="_blank" class="text-decoration-none">{% trans "Webové stránky klubu" %}</a></li>
-                            <li><a href="https://oris.orientacnisporty.cz/" target="_blank" class="text-decoration-none">ORIS</a></li>
+                            <li><a href="https://skob-zlin.cz/" target="_blank">{% trans "Webové stránky klubu" %}</a></li>
+                            <li><a href="https://oris.orientacnisporty.cz/" target="_blank">ORIS</a></li>
                         </ul>
                     </div>
                     <div class="col-md-4">
                         <h5>{% trans "Informace" %}</h5>
                         <ul class="list-unstyled">
-                            <li><a href="{% url 'privacy_policy' %}" class="text-decoration-none">{% trans "Ochrana osobních údajů" %}</a></li>
-                            <li><a href="{% url 'terms_of_service' %}" class="text-decoration-none">{% trans "Podmínky používání" %}</a></li>
-                            <li><a href="{% url 'changelog' %}" class="text-decoration-none">{% trans "Novinky" %}</a></li>
+                            <li><a href="{% url 'privacy_policy' %}">{% trans "Ochrana osobních údajů" %}</a></li>
+                            <li><a href="{% url 'terms_of_service' %}">{% trans "Podmínky používání" %}</a></li>
+                            <li><a href="{% url 'changelog' %}">{% trans "Novinky" %}</a></li>
                         </ul>
                     </div>
                 </div>
@@ -105,7 +100,7 @@
                         <p class="mb-0">
                             © {{ "now"|date:"Y" }} SKOB Zlín, z.s. {% trans "Všechna práva vyhrazena." %}
                             {% if current_version %}
-                                &middot; <a href="{% url 'changelog' %}" class="text-muted text-decoration-none">{{ current_version }}</a>
+                                &middot; <a href="{% url 'changelog' %}" class="text-muted">{{ current_version }}</a>
                             {% endif %}
                         </p>
                     </div>
