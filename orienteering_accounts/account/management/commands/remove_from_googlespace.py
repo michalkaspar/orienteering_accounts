@@ -16,6 +16,15 @@ class Command(BaseCommand):
     def handle(self, **options):
         logger.info(f'Removing accounts from Google workspace started')
 
+        # Members who paid while Google was not available
+        for account in Account.objects.filter(removed_from_google_workspace=True):
+            if account.club_membership_paid:
+                try:
+                    account.add_to_google_workspace_group()
+                    logger.info(f'Returning {account} to Google workspace')
+                except Exception:
+                    logger.exception(f'Failed to return {account} to Google workspace')
+
         accounts_removed = []
 
         for account in Account.get_accounts_to_remove_from_google_workspace():

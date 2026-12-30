@@ -697,32 +697,6 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
                         )
                         purpose = BankTransaction.BankTransactionPurpose.CLUB_MEMBERSHIP
 
-                        if not account.is_active:
-                            account.is_active = True
-                            account.save(update_fields=["is_active"])
-
-                        if account.removed_from_google_workspace:
-                            account.removed_from_google_workspace = False
-                            account.add_to_google_workspace_group()
-                            account.save(
-                                update_fields=["removed_from_google_workspace"]
-                            )
-
-                        # Check if user is registered in ORIS for the current season
-                        if (
-                            oris_registered_numbers
-                            and account.registration_number
-                            not in oris_registered_numbers
-                        ):
-                            logger.warning(
-                                "Club membership payment received from user not registered in ORIS",
-                                extra={
-                                    "account": account,
-                                    "registration_number": account.registration_number,
-                                },
-                            )
-                            account.send_unregistered_membership_payment_email()
-
                         logger.info(
                             "Processed and charged entry bank transactions",
                             extra={"account": account, "amount": amount},
@@ -768,6 +742,38 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
                 )
 
             account.transactions.create(**transaction_kwargs)
+
+            if purpose == BankTransaction.BankTransactionPurpose.CLUB_MEMBERSHIP:
+                if not account.is_active:
+                    account.is_active = True
+                    account.save(update_fields=["is_active"])
+
+                db_transaction.on_commit(
+                    partial(account.finish_membership_payment, oris_registered_numbers)
+                )
+
+    def finish_membership_payment(self, oris_registered_numbers: set = None):
+        """
+        Calls to other services after a membership payment. They run once the payment is committed
+        and never raise, so an outage of Google or of the mail server cannot cost the payment.
+        """
+        if self.removed_from_google_workspace:
+            try:
+                self.add_to_google_workspace_group()
+            except Exception:
+                # The flag stays set, remove_from_googlespace tries it again every day
+                logger.exception(f"Failed to add {self.registration_number} to Google group after payment")
+
+        # Check if user is registered in ORIS for the current season
+        if oris_registered_numbers and self.registration_number not in oris_registered_numbers:
+            logger.warning(
+                "Club membership payment received from user not registered in ORIS",
+                extra={"account": self, "registration_number": self.registration_number},
+            )
+            try:
+                self.send_unregistered_membership_payment_email()
+            except Exception:
+                logger.exception(f"Failed to send unregistered member email for {self.registration_number}")
 
     @property
     def ranking(self) -> typing.Optional[UserRanking]:
