@@ -1,6 +1,6 @@
 from datetime import datetime, date
+from zoneinfo import ZoneInfo
 
-import pytz
 from django import template
 from django.conf import settings
 from django.http import HttpRequest
@@ -14,7 +14,7 @@ def format_datetime(value):
         return '-'
 
     if isinstance(value, datetime):
-        value = value.astimezone(pytz.timezone(settings.TIME_ZONE))
+        value = value.astimezone(ZoneInfo(settings.TIME_ZONE))
         return datetime.strftime(value, settings.TEMPLATE_DATETIME_FORMAT)
     if isinstance(value, date):
         return date.strftime(value, settings.TEMPLATE_DATETIME_FORMAT)

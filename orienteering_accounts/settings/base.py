@@ -42,6 +42,14 @@ DEBUG_STATIC_FILES = False
 
 ALLOWED_HOSTS = config('PROJECT_ALLOWED_HOSTS', cast=Csv(), default='')
 
+# Since Django 4.0 the Origin header of every POST is checked against the scheme Django sees.
+# Behind a proxy that terminates HTTPS the site has to be listed here, otherwise forms return 403.
+CSRF_TRUSTED_ORIGINS = config(
+    'PROJECT_CSRF_TRUSTED_ORIGINS',
+    cast=Csv(),
+    default=','.join(f'https://{host}' for host in ALLOWED_HOSTS if host[0] not in '.*'),
+)
+
 ADMINS = [(email, email) for email in config('PROJECT_ADMINS', default='', cast=Csv())]
 
 SERVER_EMAIL = config('PROJECT_SERVER_EMAIL', default='')
@@ -116,6 +124,8 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'orienteering_accounts.wsgi.application'
 
+DEFAULT_AUTO_FIELD = 'django.db.models.AutoField'
+
 ENVIRONMENT = config('PROJECT_ENVIRONMENT_TYPE', default='')
 
 # Database
@@ -189,8 +199,6 @@ LANGUAGE_CODE = 'cs'
 TIME_ZONE = 'Europe/Prague'
 
 USE_I18N = True
-
-USE_L10N = True
 
 USE_TZ = True
 

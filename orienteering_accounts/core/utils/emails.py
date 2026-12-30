@@ -10,8 +10,8 @@ logger = logging.getLogger(__name__)
 
 def _prepare_plaintext(html_content):
     html_soup = BeautifulSoup(html_content, features="html.parser")
-    for a in html_soup.findAll('a'):
-        a.replaceWithChildren()
+    for a in html_soup.find_all('a'):
+        a.unwrap()
 
     return striptags(str(html_soup))
 

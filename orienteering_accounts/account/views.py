@@ -15,7 +15,7 @@ from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from django.views import View
 from django.views.generic import CreateView, DetailView, UpdateView, ListView, TemplateView, DeleteView
-from django.utils.translation import ugettext_lazy as _, gettext
+from django.utils.translation import gettext_lazy as _, gettext
 from django_filters.views import FilterView
 
 from requests import HTTPError
@@ -246,7 +246,6 @@ class TransactionEdit(LoginRequiredMixin, PermissionsRequiredMixin, UpdateView):
 class TransactionDelete(LoginRequiredMixin, PermissionsRequiredMixin, DeleteView):
     template_name = 'transaction/delete.html'
     model = Transaction
-    form_class = TransactionEditForm
     permissions_required = perms.transaction_edit_perms
 
     def get_success_url(self):
@@ -263,7 +262,13 @@ class AccountTransactionsEmbeddedView(TemplateView):
             return HttpResponse('Auth token is missing', status=400)
 
         try:
-            payload = jwt.decode(token, settings.API_SECRET, algorithms='HS256')
+            payload = jwt.decode(
+                token,
+                settings.API_SECRET,
+                algorithms=['HS256'],
+                # PyJWT 2.10+ rejects tokens whose "sub" is not a string, older versions did not check it.
+                options={'verify_sub': False},
+            )
         except jwt.InvalidTokenError:
             return HttpResponse('Token is invalid', status=401)
 
