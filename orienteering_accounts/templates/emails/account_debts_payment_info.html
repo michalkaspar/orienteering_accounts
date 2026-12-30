@@ -10,7 +10,7 @@
     {% trans "Aktuální zůstatek účtu je " %}{{ account.balance }} {% trans "Kč." %}
     <br>
     <br>
-    {% trans "Podrobný přehled transakcí lze nalézt " %}<a href="http://{{ domain }}{% url "accounts:transactions" account.key %}">{% trans "zde." %}</a>
+    {% trans "Podrobný přehled transakcí lze nalézt " %}<a href="https://{{ domain }}{% url "accounts:transactions" account.key %}">{% trans "zde." %}</a>
     <br>
     {% trans "V případě nesrovnalostí či dotazů prosím kontaktuj Romana Zbranka, zbranek@skob-zlin.cz." %}
     <br>
