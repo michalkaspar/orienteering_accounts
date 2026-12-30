@@ -1,0 +1,18 @@
+{# Payment details with the QR code. Needs: account, variable_symbol, message, qr_url, club_bank_account_number. Without amount the member chooses it. #}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0;background-color:#f7edc9;">
+<tr><td align="center" style="padding:18px 16px;font-size:0;">
+<div style="display:inline-block;width:100%;max-width:300px;vertical-align:middle;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-family:Archivo,Arial,Helvetica,sans-serif;text-align:left;">
+<tr><td style="padding:5px 12px 5px 0;font-size:14px;line-height:20px;color:#5b657f;vertical-align:top;">Za koho: </td><td style="padding:5px 0;font-size:16px;line-height:20px;font-weight:bold;color:#1b2f5c;vertical-align:top;">{{ account.full_name }}, {{ account.registration_number }}</td></tr>
+<tr><td style="padding:5px 12px 5px 0;font-size:14px;line-height:20px;color:#5b657f;vertical-align:top;">Částka: </td><td style="padding:5px 0;font-size:16px;line-height:20px;font-weight:bold;color:#1b2f5c;vertical-align:top;{% if amount %}font-size:24px;line-height:28px;{% endif %}">{% if amount %}{{ amount }}&nbsp;Kč{% else %}doplň podle sebe{% endif %}</td></tr>
+<tr><td style="padding:5px 12px 5px 0;font-size:14px;line-height:20px;color:#5b657f;vertical-align:top;">Číslo účtu: </td><td style="padding:5px 0;font-size:16px;line-height:20px;font-weight:bold;color:#1b2f5c;vertical-align:top;">{{ club_bank_account_number }}</td></tr>
+<tr><td style="padding:5px 12px 5px 0;font-size:14px;line-height:20px;color:#5b657f;vertical-align:top;">Variabilní symbol: </td><td style="padding:5px 0;font-size:16px;line-height:20px;font-weight:bold;color:#1b2f5c;vertical-align:top;">{{ variable_symbol }}</td></tr>
+<tr><td style="padding:5px 12px 5px 0;font-size:14px;line-height:20px;color:#5b657f;vertical-align:top;">Zpráva: </td><td style="padding:5px 0;font-size:16px;line-height:20px;font-weight:bold;color:#1b2f5c;vertical-align:top;">{{ message }}</td></tr>
+</table>
+</div>
+<div style="display:inline-block;width:100%;max-width:200px;padding-top:8px;vertical-align:middle;">
+<img alt="QR platba" src="{{ qr_url }}" width="180" style="display:inline-block;width:180px;max-width:100%;height:auto;background-color:#ffffff;font-size:14px;color:#5b657f;">
+</div>
+</td></tr>
+</table>
+<p><strong>Variabilní symbol prosím neměň.</strong> Bez něj se platba sama nespáruje. Čteš to na mobilu? Ulož si QR kód jako obrázek a načti ho v bankovní aplikaci.</p>

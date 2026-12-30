@@ -1,46 +1,32 @@
 {% extends "emails/base.html" %}
-{% load i18n event core %}
 
 {% block body %}
-    Ahoj,<br>
-    <br>
-    {% if is_reminder %}<b>zatím neevidujeme platbu oddílových příspěvků</b>{% else %}prosíme o platbu oddílových příspěvků{% endif %} pro sezonu {{ season.year }} za závodníka {{ account.full_name }} {{ account.registration_number }}.<br>
-    <br>
-    <b>Příspěvky na rok {{ season.year }}:</b><br>
-    děti a mládež do {{ season.youth_max_age }} let ({% if season.small_child_fee is not None %}ročníky {{ youth_born_from }}–{{ youth_born_to }}{% else %}ročník {{ youth_born_from }} a mladší{% endif %}): {{ season.youth_fee }} Kč<br>
-    {% if season.small_child_fee is not None %}Skobičky (ročník {{ small_child_born_from }} a mladší): {{ season.small_child_fee }} Kč<br>
-    {% endif %}    {% if season.inactive_adult_fee is not None %}aktivní dospělí: {{ season.adult_fee }} Kč<br>
-    neaktivní dospělí: {{ season.inactive_adult_fee }} Kč<br>
-    {% else %}dospělí: {{ season.adult_fee }} Kč<br>
-    {% endif %}<br>
-    Termín úhrady je <b>{{ season.payment_deadline|format_date }}</b>, abychom stihli registraci na novou sezonu.<br>
-    <br>
-    {% if is_small_child %}Startovné si Skobičky platí celé samy, klub na něj nepřispívá. Pokud dítě začalo pravidelně trénovat, napiš nám před zaplacením.<br>
-    <br>
-    {% elif not is_adult %}{% if season.half_fee %}Příspěvek jde zaplatit i nadvakrát, {{ season.half_fee }} Kč teď a {{ season.half_fee }} Kč do 31. 7. {{ season.year }}.<br>
-    {% endif %}<br>
-    {% elif season.inactive_adult_fee is not None %}Neaktivní dospělý má registraci v ČSOS, tréninky a klubovnu, ale klub mu nepřispívá na startovné ani na dopravu. {% if is_inactive %}Takhle tě teď evidujeme. Pokud chceš být aktivní, odepiš nám.{% else %}Pokud chceš být neaktivní, odepiš nám před zaplacením.{% endif %}<br>
-    <br>
-    {% endif %}{% if season.info_url %}Podrobnosti najdeš po přihlášení na našem <a href="{{ season.info_url }}">webu</a>.<br>
-    <br>
-    {% endif %}Registrace do jedné sekce (typicky OB) je v ceně příspěvků. Každá další sekce se započítá do dluhů: OB nebo MTBO {{ season.extra_section_fee_ob_mtbo }} Kč, LOB nebo Trail-O {{ season.extra_section_fee_other }} Kč, děti 4–14 let {{ season.extra_section_fee_youth }} Kč v každé sekci, děti do 3 let zdarma.<br>
-    Do závodní sezony budou členové zaregistrováni až po zaplacení příspěvků. Náklady na případnou dodatečnou registraci strhneme z kreditů.<br>
-    <br>
-    {% trans "Pokud bude někdo žádat potvrzení kvůli příspěvku od VZP, prosím kontaktujte Michaelu Hančíkovou na adrese" %} <a href="mailto:m.hancikova99@gmail.com">m.hancikova99@gmail.com</a>. {% trans "Do e-mailu prosím uveďte" %} <b>jméno závodníka, datum narození a datum, kdy byla platba provedena.</b> {% trans "Po připsání částky na klubový účet vám e-mailem zašleme potvrzení s datem transakce." %}<br>
-    <br>
-    <b>Příspěvky můžeš zaplatit pomocí následujících platebních údajů:</b><br>
-    Číslo účtu: {{ club_bank_account_number }}<br>
-    Částka: {{ fee }} Kč<br>
-    Zpráva pro příjemce: {{ account.club_membership_payment_message }}<br>
-    Variabilní symbol: {{ variable_symbol }}<br>
-    QR kód:<br>
-    <img alt="QR platba" src="{{ qr_url }}"/><br>
-    <br>
-    <b>Je nezbytné použít uvedený variabilní symbol, jinak nedojde k automatickému spárování transakce.</b><br>
-    <br>
-    Pokud tvou platbu nezaevidujeme do {{ rights_until|format_date }}, nebudeš se moct v ORISu přihlašovat na závody.<br>
-    <br>
-    Děkujeme za platbu.<br>
-    <br>
-    Za SKOB Zlín, Michal Kašpar, administrátor IS.
+<h1>{% if is_reminder %}Připomínka: oddílové příspěvky{% else %}Oddílové příspěvky{% endif %} {{ season.year }}</h1>
+<p>Ahoj,</p>
+{% if is_reminder %}<p>platbu oddílových příspěvků na rok {{ season.year }} od tebe zatím nevidíme. Pokud už je na cestě, nic neřeš. Pokud ne, pošli ji prosím do <strong>{{ season.payment_deadline|date:"j. n. Y" }}</strong>, ať stihneme registraci na novou sezonu.</p>
+{% else %}<p>blíží se nová sezona a s ní i oddílové příspěvky na rok {{ season.year }}. Pošli je prosím do <strong>{{ season.payment_deadline|date:"j. n. Y" }}</strong>, ať tě stihneme včas zaregistrovat.</p>
+{% endif %}
+{% include "emails/includes/payment_box.html" with amount=fee message=account.club_membership_payment_message %}
+{% if is_small_child %}<p>Tolik platí Skobičky, ročník {{ small_child_born_from }} a mladší. Startovné si platí celé samy, klub na něj nepřispívá. Pokud dítě začalo pravidelně trénovat, napiš nám ještě před zaplacením.</p>
+{% elif not is_adult %}<p>Tolik platí děti a mládež do {{ season.youth_max_age }} let, {% if season.small_child_fee is not None %}ročníky {{ youth_born_from }}–{{ youth_born_to }}{% else %}ročník {{ youth_born_from }} a mladší{% endif %}.</p>
+{% if season.half_fee %}<p><strong>Platba nadvakrát:</strong> {{ season.half_fee }} Kč teď a {{ season.half_fee }} Kč do 31. 7. {{ season.year }}. Stačí v platbě přepsat částku.</p>
+{% endif %}{% elif is_inactive %}<p>Vedeme tě jako <strong>neaktivního člena</strong>. Klub ti zařídí jen registraci, startovné, dopravu a všechno ostatní si platíš ze svého. Pokud chceš být letos aktivní, přepiš v platbě částku na {{ season.adult_fee }} Kč a dej nám vědět.</p>
+{% else %}<p>V ceně máš registraci v ČSOS, tréninky, klubovnu a příspěvek klubu na startovné a dopravu.</p>
+{% if season.inactive_adult_fee is not None %}<p><strong>Neaktivní člen:</strong> za {{ season.inactive_adult_fee }} Kč ti klub zařídí jen registraci. Startovné, dopravu a všechno ostatní si pak platíš ze svého. Pokud ti stačí tohle, přepiš v platbě částku na {{ season.inactive_adult_fee }} Kč.</p>
+{% endif %}{% endif %}
+{% if season.info_url %}<p>Podrobnosti najdeš po přihlášení na našem <a href="{{ season.info_url }}">webu</a>.</p>
+{% endif %}
+<h2>Registrace na závody</h2>
+<p>Do závodní sezony tě zaregistrujeme, až příspěvky dorazí. Jedna sekce (typicky OB) je v ceně. {% if age <= 3 %}Další sekce jsou do 3 let zdarma.</p>
+{% elif age <= 14 %}Každá další stojí {{ season.extra_section_fee_youth }} Kč a započítá se do dluhů.</p>
+{% else %}Každá další se započítá do dluhů:</p>
+<ul>
+<li>OB nebo MTBO: {{ season.extra_section_fee_ob_mtbo }} Kč</li>
+<li>LOB nebo Trail-O: {{ season.extra_section_fee_other }} Kč</li>
+</ul>
+{% endif %}<p>Když platba přijde pozdě a budeme tě muset registrovat dodatečně, strhneme náklady z tvých kreditů. Bez zaplacených příspěvků ti od {{ rights_from|date:"j. n. Y" }} končí členství v klubu a v ORISu se nepřihlásíš na závody.</p>
+
+<h2>Potvrzení pro VZP</h2>
+<p>Chceš od pojišťovny příspěvek? Napiš Michaele Hančíkové na <a href="mailto:m.hancikova99@gmail.com">m.hancikova99@gmail.com</a> jméno závodníka, datum narození a den, kdy platba odešla. Jakmile peníze dorazí na klubový účet, pošleme ti potvrzení e-mailem.</p>
+{% include "emails/includes/signature.html" with greeting="Díky za platbu a ať to běhá!" %}
 {% endblock %}

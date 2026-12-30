@@ -1,12 +1,9 @@
 {% extends "emails/base.html" %}
-{% load i18n event %}
 
 {% block body %}
-    {% trans "Ahoj" %}<br>
-    <br>
-    {% trans "byl jsi přiřazen jako vedoucí na" %} {{ event }}.<br>
-    <br>
-    {% trans "Seznam přihlášených závodníků nalezneš" %} <a href="{{ entries_url }}">{% trans "zde" %}</a>.<br>
-    <br>
-    {% trans "Díky!" %}
+<h1>Máš na starosti závod</h1>
+<p>Ahoj,</p>
+<p>vedeš závod <strong>{{ event.name }} ({{ event.date|date:"j. n. Y" }})</strong>. V ISu najdeš, kdo je na něj přihlášený.</p>
+{% include "emails/includes/button.html" with url=entries_url label="Zobrazit přihlášené" %}
+<p>Díky!</p>
 {% endblock %}

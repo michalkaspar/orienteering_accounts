@@ -1,14 +1,10 @@
 {% extends "emails/base.html" %}
-{% load i18n event %}
 
 {% block body %}
-    {% trans "Ahoj" %}<br>
-    <br>
-    {% trans "jakožto vedoucí na" %} {{ event }}<br>
-    <br>
-    {% trans "prosím zkontroluj, případně uprav a potvrď dluhy k závodu" %} <a href="{{ bills_url }}">{% trans "zde" %}</a><br>
-    <br>
-    {% trans "Dluhy jde vyplnit, až budou v ORISu výsledky závodu." %}<br>
-    <br>
-    {% trans "Díky!" %}
+<h1>Vyúčtování závodu</h1>
+<p>Ahoj,</p>
+<p>závod <strong>{{ event.name }} ({{ event.date|date:"j. n. Y" }})</strong> máte za sebou. Jako vedoucí prosím zkontroluj jeho vyúčtování, případně ho uprav a potvrď.</p>
+{% include "emails/includes/button.html" with url=bills_url label="Otevřít vyúčtování" %}
+<p>Vyplnit půjde, až budou v ORISu výsledky závodu.</p>
+<p>Díky!</p>
 {% endblock %}
