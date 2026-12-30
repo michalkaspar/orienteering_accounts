@@ -24,9 +24,10 @@ class MembershipCheckTestCase(TestCase):
         self.period = baker.make('account.PaymentPeriod', date_from=date(2027, 1, 1), date_to=date(2028, 2, 29))
         self.members = []
         self.registrations = {1: {}, 2: {}, 3: {}, 4: {}}
-        patcher = mock.patch('orienteering_accounts.oris.client.ORISClient.make_get_request', side_effect=self._oris)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        for name in ('make_get_request', 'make_club_request'):
+            patcher = mock.patch(f'orienteering_accounts.oris.client.ORISClient.{name}', side_effect=self._oris)
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
         self._member(1, 'Adamová', sport=1)
         self._member(2, 'Bez', paid=False)

@@ -696,7 +696,7 @@ class VerifyBankTransactionsCommandTestCase(TestCase):
 class IdleBankRunTestCase(TestCase):
 
     def test_no_bank_transactions_means_no_oris_request(self):
-        with mock.patch('orienteering_accounts.oris.client.ORISClient.make_get_request') as request_mock:
+        with mock.patch('orienteering_accounts.oris.client.ORISClient.make_request') as request_mock:
             process_bank_transactions_batch([], None)
 
         request_mock.assert_not_called()
