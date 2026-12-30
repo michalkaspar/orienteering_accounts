@@ -7,7 +7,7 @@ from django.db import transaction
 from django.db.models.signals import post_save, post_delete, pre_save, pre_delete
 from django.dispatch import receiver
 
-from orienteering_accounts.account.models import Account, Transaction
+from orienteering_accounts.account.models import Account, BankTransaction, Transaction
 
 logger = logging.getLogger(__name__)
 
@@ -184,5 +184,11 @@ def handle_transaction_delete(sender, instance, **kwargs):
     Handle transaction deletion.
     Check balance and trigger appropriate actions when a transaction is deleted.
     """
+    if instance.origin_bank_transaction_id:
+        # The payment is still in the bank, so it goes back among the unassigned ones
+        BankTransaction.objects.filter(pk=instance.origin_bank_transaction_id).update(
+            account=None, charged=False, purpose=BankTransaction.BankTransactionPurpose.UNKNOWN
+        )
+
     if not instance.is_club_membership:
         transaction.on_commit(partial(_run_balance_check, instance.account_id))

@@ -101,3 +101,10 @@ def view_all_bank_transactions(account):
 
 
 all_bank_transaction_view_perms = [view_all_bank_transactions]
+
+
+def assign_bank_transaction(account):
+    return view_all_bank_transactions(account) and add_transaction(account)
+
+
+bank_transaction_assign_perms = [assign_bank_transaction]
