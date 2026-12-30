@@ -23,7 +23,7 @@ from django.utils.decorators import method_decorator
 from django.views.generic.edit import FormView
 from django.views import View
 from django.views.decorators.clickjacking import xframe_options_exempt
-from django.views.generic import CreateView, DetailView, UpdateView, ListView, TemplateView, DeleteView
+from django.views.generic import CreateView, DetailView, UpdateView, ListView, TemplateView, DeleteView, RedirectView
 from django.utils.translation import ugettext_lazy as _, gettext
 from django_filters.views import FilterView
 
@@ -43,7 +43,7 @@ from django.contrib.auth.views import LoginView, PasswordChangeView, PasswordRes
 
 from orienteering_accounts.account.forms import LoginForm, PasswordLinkRequestForm
 from orienteering_accounts.account.tokens import build_password_link, password_link_token_generator
-from orienteering_accounts.core.mixins import PermissionsRequiredMixin, has_any_permission
+from orienteering_accounts.core.mixins import PermissionsRequiredMixin
 from orienteering_accounts.core.models import ChangeLog
 from orienteering_accounts.entry.models import EntryCost
 
@@ -121,10 +121,14 @@ class AccountLoginView(LoginView):
     def get_success_url(self) -> str:
         if self.get_redirect_url():
             return super().get_success_url()
-        user = self.request.user
-        if not has_any_permission(user, perms.account_view_perms):
-            return reverse('accounts:transactions', args=[user.key])
-        return super().get_success_url()
+        return self.request.user.get_landing_url()
+
+
+class LandingPageView(LoginRequiredMixin, RedirectView):
+    """The root address: sends everyone to the landing page of their role."""
+
+    def get_redirect_url(self, *args, **kwargs):
+        return self.request.user.get_landing_url()
 
 
 class PasswordLinkRequestView(PasswordResetView):

@@ -20,7 +20,7 @@ from django.urls import path, include
 from oauth2_provider import urls as oauth2_urls
 
 from orienteering_accounts.account.views import AccountLoginView, PasswordLinkRequestView, PasswordLinkSentView, \
-    PasswordLinkConfirmView
+    PasswordLinkConfirmView, LandingPageView
 from orienteering_accounts.core.views import SettingsEdit, PrivacyPolicyView, TermsOfServiceView, ChangelogView
 
 # Only what the WordPress login needs: no token revocation, introspection or RP-initiated logout.
@@ -36,12 +36,14 @@ urlpatterns = [
     path('password/sent/', PasswordLinkSentView.as_view(), name='password_reset_done'),
     path('password/<uidb64>/<token>/', PasswordLinkConfirmView.as_view(), name='password_reset_confirm'),
     path('logout/', LogoutView.as_view(next_page='login'), name='logout'),
-    path('', include('orienteering_accounts.account.urls')),  # TODO temporary
+    path('', LandingPageView.as_view(), name='landing_page'),
+    # Listed before the root include, so that links are generated with the accounts/ prefix
+    path('accounts/', include('orienteering_accounts.account.urls')),
+    path('', include('orienteering_accounts.account.urls')),  # TODO temporary: old links without the prefix
     path('settings/', SettingsEdit.as_view(), name='settings_detail'),
     path('privacy-policy/', PrivacyPolicyView.as_view(), name='privacy_policy'),
     path('terms-of-service/', TermsOfServiceView.as_view(), name='terms_of_service'),
     path('changelog/', ChangelogView.as_view(), name='changelog'),
-    path('accounts/', include('orienteering_accounts.account.urls')),
     path('o/', include((oidc_urlpatterns, 'oauth2_provider'), namespace='oauth2_provider')),
     path('events/', include('orienteering_accounts.event.urls')),
     path('club-events/', include('orienteering_accounts.club_events.urls')),
