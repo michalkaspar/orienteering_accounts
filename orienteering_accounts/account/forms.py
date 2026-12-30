@@ -9,13 +9,11 @@ from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
 from django.forms import ModelForm
-from django.urls import reverse
-from django.utils.encoding import force_bytes
-from django.utils.http import urlsafe_base64_encode
 from django.utils.translation import ugettext_lazy as _
 
 from orienteering_accounts.account.models import Transaction, Role, Permission, Account, PaymentPeriod, MembershipSeason, \
     BankTransaction
+from orienteering_accounts.account.tokens import build_password_link
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +52,7 @@ class PasswordLinkRequestForm(forms.Form):
     def clean_registration_number(self):
         return self.cleaned_data['registration_number'].strip().upper()
 
-    def save(self, request, token_generator, **kwargs):
+    def save(self, request, **kwargs):
         registration_number = self.cleaned_data['registration_number']
         account = Account.objects.filter(registration_number=registration_number).first()
         if account is None or not account.email:
@@ -88,16 +86,8 @@ class PasswordLinkRequestForm(forms.Form):
             _give_back(taken)
             return
 
-        path = reverse('password_reset_confirm', kwargs={
-            'uidb64': urlsafe_base64_encode(force_bytes(account.pk)),
-            'token': token_generator.make_token(account),
-        })
-        if settings.PROJECT_DOMAIN:
-            url = f'https://{settings.PROJECT_DOMAIN}{path}'
-        else:
-            url = request.build_absolute_uri(path)
         try:
-            account.send_password_link_email(url)
+            account.send_password_link_email(build_password_link(request, account))
         except Exception:
             # A failed send does not count against the limits.
             _give_back(taken)
