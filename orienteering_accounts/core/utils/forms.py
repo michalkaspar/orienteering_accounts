@@ -1,3 +1,9 @@
+from django.utils.translation import gettext_lazy as _
+
+# Django calls the empty choice "Neznámé", in a filter it means that it does not matter
+YES_NO_CHOICES = [('unknown', _('Vše')), ('true', _('Ano')), ('false', _('Ne'))]
+
+
 
 def add_class(widget, css_class):
     """ Helper function - adds CSS class to widget

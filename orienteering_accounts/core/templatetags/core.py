@@ -36,7 +36,7 @@ def format_date(value):
 
 
 @register.inclusion_tag("base/templatetags/sortable_th.html")
-def sortable_th(request: HttpRequest, order_by: str, label: str):
+def sortable_th(request: HttpRequest, order_by: str, label: str, css_class: str = ''):
 
     ordering = request.GET.get('o')
     desc = False
@@ -66,5 +66,6 @@ def sortable_th(request: HttpRequest, order_by: str, label: str):
         'url': url,
         'is_active': is_active,
         'desc': desc,
-        'label': label
+        'label': label,
+        'css_class': css_class,
     }

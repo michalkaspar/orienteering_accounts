@@ -113,6 +113,7 @@ class AccountEditForm(ModelForm):
         model = Account
         fields = ['role', 'email', 'email2', 'is_active', 'is_inactive_member', 'is_member_without_registration',
                   'clubroom_chip_number']
+        labels = {'is_active': 'Aktivní'}
 
 
 class RoleForm(ModelForm):

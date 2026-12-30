@@ -10,6 +10,8 @@ from django.urls import reverse
 from orienteering_accounts.account.models import Account, Transaction
 from django.utils.translation import ugettext_lazy as _
 
+from orienteering_accounts.core.utils.forms import YES_NO_CHOICES
+
 
 class AccountFilter(django_filters.FilterSet):
     registration_number = django_filters.CharFilter(
@@ -50,6 +52,8 @@ class AccountFilter(django_filters.FilterSet):
                 data['is_active'] = True
         else:
             self.form.initial['is_active'] = True
+
+        self.form.fields['is_active'].widget.choices = YES_NO_CHOICES
 
         self.form.helper = FormHelper()
         self.form.helper.form_method = 'GET'

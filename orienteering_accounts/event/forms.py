@@ -47,6 +47,7 @@ class EventForm(forms.ModelForm):
     class Meta:
         model = Event
         fields = ['handled', 'leader']
+        labels = {'handled': 'Zpracovávat v ISu', 'leader': 'Vedoucí'}
 
 
 class EntryBillForm(forms.ModelForm):

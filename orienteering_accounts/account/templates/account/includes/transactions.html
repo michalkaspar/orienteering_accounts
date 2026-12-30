@@ -1,50 +1,40 @@
 {% load i18n transaction core account %}
 
-<h3>{% trans "Stav konta" %}: {% transaction_amount account.balance %}</h3>
-
-<div class="row mb-3 mt-3">
-    <div class="col-sm-6 mb-2">
-        <button class="btn btn-outline-primary w-100 qr-tab-btn" type="button" data-qr-target="#qr-debts" data-active-class="btn-primary" data-inactive-class="btn-outline-primary">
+<div class="panel balance">
+    <div>
+        <h2 class="h6 balance__label">{% trans "Stav konta" %}</h2>
+        <p class="balance__amount">{% transaction_amount account.balance %}</p>
+    </div>
+    <div class="balance__actions">
+        <button class="btn btn-outline-primary qr-tab-btn" type="button" data-qr-target="#qr-debts" aria-controls="qr-debts" aria-expanded="false">
             <i class="fas fa-qrcode"></i> {% trans "QR platba kredity" %}
         </button>
-    </div>
-    <div class="col-sm-6 mb-2">
-        <button class="btn btn-outline-secondary w-100 qr-tab-btn" type="button" data-qr-target="#qr-membership" data-active-class="btn-secondary" data-inactive-class="btn-outline-secondary">
+        <button class="btn btn-outline-primary qr-tab-btn" type="button" data-qr-target="#qr-membership" aria-controls="qr-membership" aria-expanded="false">
             <i class="fas fa-qrcode"></i> {% trans "QR příspěvky" %}
         </button>
     </div>
-</div>
-<div class="row mb-3">
-    <div class="col-12">
-        <div id="qr-debts" class="qr-panel" style="display:none;">
-            <div class="card card-body text-center">
-                <img alt="{% trans 'QR platba kredity' %}" src="{{ account.debts_payment_qr_url }}" class="img-fluid mx-auto"/>
-            </div>
-        </div>
-        <div id="qr-membership" class="qr-panel" style="display:none;">
-            <div class="card card-body text-center">
-                <img alt="{% trans 'QR příspěvky' %}" src="{{ account.club_membership_payment_qr_url }}" class="img-fluid mx-auto"/>
-            </div>
-        </div>
+    <div id="qr-debts" class="qr-panel" style="display:none;">
+        <img alt="{% trans 'QR platba kredity' %}" src="{{ account.debts_payment_qr_url }}" class="img-fluid"/>
+    </div>
+    <div id="qr-membership" class="qr-panel" style="display:none;">
+        <img alt="{% trans 'QR příspěvky' %}" src="{{ account.club_membership_payment_qr_url }}" class="img-fluid"/>
     </div>
 </div>
 <script>
 $(function() {
     $('.qr-tab-btn').on('click', function() {
-        var target = $(this).data('qr-target');
+        var open = $(this).attr('aria-expanded') !== 'true';
         $('.qr-panel').hide();
-        $(target).show();
-        $('.qr-tab-btn').each(function() {
-            $(this).removeClass($(this).data('active-class')).addClass($(this).data('inactive-class'));
-        });
-        $(this).removeClass($(this).data('inactive-class')).addClass($(this).data('active-class'));
+        $('.qr-tab-btn').removeClass('btn-primary').addClass('btn-outline-primary').attr('aria-expanded', 'false');
+        if (open) {
+            $($(this).data('qr-target')).show();
+            $(this).removeClass('btn-outline-primary').addClass('btn-primary').attr('aria-expanded', 'true');
+        }
     });
 });
 </script>
 
-{% now "Y" as current_year %}
-
-<h3>{% trans "Proběhlé transakce" %}:</h3>
+<h2>{% trans "Proběhlé transakce" %}</h2>
 
 <ul class="nav nav-tabs" role="tablist">
     <li class="nav-item" role="presentation">
@@ -55,7 +45,7 @@ $(function() {
     </li>
   </ul>
 
-<div class="tab-content" style="margin-top: 1rem;">
+<div class="tab-content">
     <div class="tab-pane fade show active" id="pane-this-year" role="tabpanel" aria-labelledby="tab-this-year">
         {% include "account/includes/transactions_table.html" with transactions=account.get_transactions_descendant_this_year show_init_balance=False show_other_years_sum=True %}
     </div>

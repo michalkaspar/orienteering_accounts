@@ -1,15 +1,20 @@
 import django_filters
+from django import forms
 from crispy_forms.helper import FormHelper
 from crispy_forms.layout import Layout, ButtonHolder, Submit
 
 from orienteering_accounts.event.models import Event
 from django.utils.translation import ugettext_lazy as _
 
+from orienteering_accounts.core.utils.forms import YES_NO_CHOICES
+
 
 class EventFilter(django_filters.FilterSet):
     name = django_filters.CharFilter(field_name='name', lookup_expr='icontains', label=_('Název'))
-    date_from = django_filters.DateFilter(field_name='date', lookup_expr='gte', label=_('Datum od'))
-    date_to = django_filters.DateFilter(field_name='date', lookup_expr='lte', label=_('Datum do'))
+    date_from = django_filters.DateFilter(field_name='date', lookup_expr='gte', label=_('Datum od'),
+                                          widget=forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date'}))
+    date_to = django_filters.DateFilter(field_name='date', lookup_expr='lte', label=_('Datum do'),
+                                          widget=forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date'}))
     region = django_filters.CharFilter(field_name='region', lookup_expr='icontains', label=_('Oblast'))
     handled = django_filters.BooleanFilter(field_name='handled', label=_('Zpracované?'))
     leader = django_filters.BooleanFilter(field_name='leader', method='filter_leader', label=_('Vedoucí?'))
@@ -20,6 +25,9 @@ class EventFilter(django_filters.FilterSet):
             data = dict(handled=True)
 
         super().__init__(data, *args, **kwargs)
+        for name in ('handled', 'leader', 'bills_solved'):
+            self.form.fields[name].widget.choices = YES_NO_CHOICES
+
         self.form.helper = FormHelper()
         self.form.helper.form_method = 'GET'
         self.form.helper.layout = Layout(

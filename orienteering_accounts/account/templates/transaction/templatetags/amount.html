@@ -1,5 +1,1 @@
-{% if amount >= 0 %}
-    <span style="color: green">{{ amount }} Kč</span>
-{% else %}
-    <span style="color: red">{{ amount }} Kč</span>
-{% endif %}
+<span class="amount{% if amount > 0 %} amount--plus{% elif amount < 0 %} amount--minus{% endif %}">{{ amount|floatformat:"0g" }} Kč</span>

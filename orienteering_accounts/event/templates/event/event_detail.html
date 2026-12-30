@@ -1,73 +1,32 @@
-{% extends "base.html" %}{% load i18n forms account crispy_forms_tags %}
+{% extends "base.html" %}{% load i18n core account crispy_forms_tags %}
 
 {% block main_content %}
-    <h1>{% trans "Detail závodu" %}</h1>
-
-    <div class="container">
-        <div class="row">
-            <div class="col-9">
-                <h2>{{ event.name }}</h2>
-            </div>
-            <div class="col-3" style="text-align: right">
-                <a class="btn btn-secondary" href="{% url "events:entries" event.pk %}">{% trans "Přihlášky" %}</a>
-                {% if event.leader %}
-                    <a class="btn btn-secondary" href="{% url "events:bills" event.pk event.leader.leader_key %}">{% trans "Dluhy" %}</a>
-                {% endif %}
-            </div>
+    <div class="page-header">
+        <h1>{{ event.name }}</h1>
+        <div class="page-header__actions">
+            <a class="btn btn-secondary" href="{% url "events:entries" event.pk %}">{% trans "Přihlášky" %}</a>
+            {% if event.leader %}
+                <a class="btn btn-secondary" href="{% url "events:bills" event.pk event.leader.leader_key %}">{% trans "Dluhy" %}</a>
+            {% endif %}
         </div>
-        <div class="row">
-            <div class="col">
-                {% trans "Datum" %}: {{ event.date }}
-            </div>
-        </div>
-        <div class="row">
-            <div class="col">
-                {% trans "Organizátor" %}: {{ event.organizers }}
-            </div>
-        </div>
-        <div class="row">
-            <div class="col">
-                {% trans "Oblast" %}: {{ event.region }}
-            </div>
-        </div>
-        <div class="row">
-            <div class="col">
-                {% trans "Disciplína" %}: {{ event.discipline.name }}
-            </div>
-        </div>
-        <div class="row">
-            <div class="col">
-                {% trans "Úroveň" %}: {{ event.level.name }}
-            </div>
-        </div>
-        <div class="row">
-            <div class="col">
-                {% trans "Místo" %}: {{ event.venue }}
-            </div>
-        </div>
-        <div class="row">
-            <div class="col">
-                {% trans "ORIS" %}: <a href="{{ event.oris_url }}">{{ event.oris_id }}</a>
-            </div>
-        </div>
-        {% ifnotperm edit_event %}
-        <div class="row">
-            <div class="col">
-                {% trans "Zpracováváno systémem" %}: {{ event.handled|yesno:"Ano,Ne" }}
-            </div>
-        </div>
-        <div class="row">
-            <div class="col">
-                {% trans "Vedoucí" %}: {{ event.leader|default:"-" }}
-            </div>
-        </div>
-        {% endifnotperm %}
     </div>
 
-    <br>
+    <dl class="panel facts">
+        <div><dt>{% trans "Datum" %}</dt><dd>{{ event.date|format_date }}</dd></div>
+        <div><dt>{% trans "Místo" %}</dt><dd>{{ event.venue|default:"-" }}</dd></div>
+        <div><dt>{% trans "Organizátor" %}</dt><dd>{{ event.organizers }}</dd></div>
+        <div><dt>{% trans "Oblast" %}</dt><dd>{{ event.region }}</dd></div>
+        <div><dt>{% trans "Disciplína" %}</dt><dd>{{ event.discipline.name }}</dd></div>
+        <div><dt>{% trans "Úroveň" %}</dt><dd>{{ event.level.name }}</dd></div>
+        <div><dt>{% trans "ORIS" %}</dt><dd><a href="{{ event.oris_url }}">{{ event.oris_id }}</a></dd></div>
+        {% ifnotperm edit_event %}
+        <div><dt>{% trans "Zpracováváno systémem" %}</dt><dd>{{ event.handled|yesno:"Ano,Ne" }}</dd></div>
+        <div><dt>{% trans "Vedoucí" %}</dt><dd>{{ event.leader|default:"-" }}</dd></div>
+        {% endifnotperm %}
+    </dl>
 
     {% ifperm edit_event %}
-        {% crispy form %}
+        <div class="edit-form">{% crispy form %}</div>
     {% endifperm %}
 
 {% endblock %}
