@@ -33,6 +33,15 @@ class LoginForm(AuthenticationForm):
         })
 
 
+def _give_back(keys):
+    for key in keys:
+        try:
+            cache.decr(key)
+        except ValueError:
+            # The counter expired meanwhile, nothing to give back.
+            pass
+
+
 class PasswordLinkRequestForm(forms.Form):
     registration_number = forms.CharField(
         label=_('Registrační číslo'),
@@ -42,7 +51,7 @@ class PasswordLinkRequestForm(forms.Form):
     def clean_registration_number(self):
         return self.cleaned_data['registration_number'].strip().upper()
 
-    def save(self, request, use_https, token_generator, **kwargs):
+    def save(self, request, token_generator, **kwargs):
         registration_number = self.cleaned_data['registration_number']
         account = Account.objects.filter(registration_number=registration_number).first()
         if account is None or not account.email:
@@ -59,13 +68,14 @@ class PasswordLinkRequestForm(forms.Form):
         for key, timeout, maximum in counters:
             cache.add(key, 0, timeout)
             taken.append(key)
-            if cache.incr(key) > maximum:
-                for taken_key in taken:
-                    try:
-                        cache.decr(taken_key)
-                    except ValueError:
-                        # The counter expired meanwhile, nothing to give back.
-                        pass
+            try:
+                count = cache.incr(key)
+            except ValueError:
+                # The counter expired between add and incr, so it starts again.
+                cache.add(key, 0, timeout)
+                count = cache.incr(key)
+            if count > maximum:
+                _give_back(taken)
                 return
 
         path = reverse('password_reset_confirm', kwargs={
@@ -79,6 +89,8 @@ class PasswordLinkRequestForm(forms.Form):
         try:
             account.send_password_link_email(url)
         except Exception:
+            # A failed send does not count against the limits.
+            _give_back(taken)
             # Same response as for an unknown number, so a failure does not reveal that the number exists.
             logger.exception('Sending the password link e-mail to %s failed.', registration_number)
 

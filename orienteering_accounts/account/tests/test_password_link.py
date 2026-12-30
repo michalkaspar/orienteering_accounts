@@ -210,6 +210,31 @@ class PasswordLinkTestCase(TestCase):
                 known = self.request_link()
         self.assertEqual((known.status_code, known.url), (unknown.status_code, unknown.url))
 
+    def test_counter_expiring_before_the_increment_does_not_fail(self):
+        real_add = cache.add
+        calls = []
+
+        def add_then_expire(key, value, timeout=None):
+            result = real_add(key, value, timeout)
+            if not calls:
+                cache.delete(key)
+            calls.append(key)
+            return result
+
+        with mock.patch.object(cache, 'add', side_effect=add_then_expire):
+            response = self.request_link()
+        self.assertRedirects(response, reverse('password_reset_done'))
+        self.assertEqual(len(mail.outbox), 1)
+
+    @override_settings(PASSWORD_LINK_MAX_PER_HOUR=1)
+    def test_failed_send_does_not_use_up_the_limits(self):
+        with mock.patch('orienteering_accounts.core.utils.emails.send_email', side_effect=RuntimeError('smtp down')):
+            with self.assertLogs('orienteering_accounts.account.forms', level='ERROR'):
+                self.request_link()
+        self.assertEqual(len(mail.outbox), 0)
+        self.request_link()
+        self.assertEqual(len(mail.outbox), 1)
+
     def test_link_issued_before_deactivation_is_rejected(self):
         self.request_link()
         link = self.link_from_mail()
