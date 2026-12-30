@@ -85,10 +85,13 @@ the labels against the installed plugin version. All endpoints are on
 | Token endpoint | `https://<is-host>/o/token/` |
 | Userinfo endpoint | `https://<is-host>/o/userinfo/` |
 | Keys (JWKS) | `https://<is-host>/o/.well-known/jwks.json` |
-| Logout / end-session endpoint (if the plugin asks) | `https://<is-host>/o/logout/` |
 | Scopes | `openid profile email` |
 | Identity key | `sub` |
 | Nickname key | `preferred_username` |
+
+RP-initiated logout is not enabled in the IS. Leave the end-session endpoint
+empty and leave the plugin's logout redirect setting at its default. Logging
+out of WordPress does not end the IS session.
 
 If the plugin can read a discovery document, it is at
 `https://<is-host>/o/.well-known/openid-configuration`.
