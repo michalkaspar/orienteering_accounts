@@ -283,6 +283,11 @@ ORIS_REGISTRATIONS_CACHE_TIMEOUT = 60 * 60
 ORIS_API_MAX_REQUESTS_PER_MINUTE = 60
 ORIS_API_DAILY_REQUEST_BUDGET = 5000
 
+# Accounts are created as soon as ORIS has a valid club membership, not only after the registration in OB or MTBO.
+# Check "import_accounts_from_oris --dry-run" before switching it on.
+CREATE_ACCOUNTS_FROM_ORIS_MEMBERSHIP = config('PROJECT_CREATE_ACCOUNTS_FROM_ORIS_MEMBERSHIP', default=False, cast=bool)
+NEW_ACCOUNT_GRACE_DAYS = 30
+
 REFRESH_EVENTS_BEFORE_DAYS = 14
 ORIS_EVENT_LIST_WINDOW_DAYS_AHEAD = 210
 ORIS_ENTRIES_RECONCILE_HOURS = 24
