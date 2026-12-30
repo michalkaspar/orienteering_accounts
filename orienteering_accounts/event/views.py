@@ -17,8 +17,8 @@ from django.shortcuts import render, get_object_or_404
 
 from orienteering_accounts.account.models import Account
 from orienteering_accounts.event.filters import EventFilter
-from orienteering_accounts.event.forms import EventForm, SettlementForm
-from orienteering_accounts.event.models import Event
+from orienteering_accounts.event.forms import EventForm, LeaderRuleFormSet, SettlementForm
+from orienteering_accounts.event.models import Event, EventLeaderRule
 from orienteering_accounts.event.settlement import Settlement
 from orienteering_accounts.account import perms
 from orienteering_accounts.core.mixins import PermissionsRequiredMixin, has_any_permission
@@ -60,17 +60,45 @@ class EventDetail(LoginRequiredMixin, PermissionsRequiredMixin, View):
                 'form': form
             })
         event = form.save()
-        if form.cleaned_data.get('leader') and not event.leader.leader_key:
-            event.leader.leader_key = uuid.uuid4()
-            event.leader.save()
+        if event.leader:
+            event.leader.ensure_leader_key()
         if 'leader' in form.changed_data and event.leader:
             event.send_leader_assigned_email()
+        elif 'handled' in form.changed_data and event.handled:
+            event.assign_leader_by_rules()
         messages.add_message(
             self.request,
             messages.SUCCESS,
             _('Uloženo')
         )
         return HttpResponseRedirect(reverse('events:list'))
+
+
+class LeaderRules(LoginRequiredMixin, PermissionsRequiredMixin, View):
+    """Rules that choose the leader of a race once it starts to be handled."""
+    permissions_required = perms.event_edit_perms
+
+    def _render(self, formset):
+        return render(self.request, 'event/leader_rules.html', {
+            'formset': formset,
+            'events_without_leader': Event.get_events_without_leader(),
+        })
+
+    def get(self, request):
+        return self._render(LeaderRuleFormSet(queryset=EventLeaderRule.objects.all()))
+
+    def post(self, request):
+        if 'apply' in request.POST:
+            count = sum(event.assign_leader_by_rules() for event in Event.get_events_without_leader())
+            messages.success(request, _('Vedoucí doplněni, počet závodů: %(count)s') % {'count': count})
+            return HttpResponseRedirect(reverse('events:leader_rules'))
+
+        formset = LeaderRuleFormSet(request.POST, queryset=EventLeaderRule.objects.all())
+        if not formset.is_valid():
+            return self._render(formset)
+        formset.save()
+        messages.success(request, _('Pravidla jsou uložená. Platí pro závody, které IS začne zpracovávat od teď.'))
+        return HttpResponseRedirect(reverse('events:leader_rules'))
 
 
 class EventEntries(LoginRequiredMixin, PermissionsRequiredMixin, View):
@@ -172,4 +200,7 @@ class EventBillsSuccess(View):
         if not event.bills_solved:
             raise Http404()
 
-        return render(request, 'event/event_bills_success.html')
+        return render(request, 'event/event_bills_success.html', {
+            'event': event,
+            'can_view_events': request.user.is_authenticated and has_any_permission(request.user, perms.event_view_perms),
+        })

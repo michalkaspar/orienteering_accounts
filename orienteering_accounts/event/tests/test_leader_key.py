@@ -89,3 +89,38 @@ class LeaderKeyTestCase(TestCase):
         event = baker.make('event.Event', leader=None, bills_solved=True)
         url = reverse('events:bills_success', args=[event.pk, self.leader.leader_key])
         self.assertEqual(self.client.get(url).status_code, 404)
+
+
+class BillsSuccessNavigationTestCase(TestCase):
+
+    def setUp(self):
+        self.leader = baker.make('account.Account', leader_key=uuid.uuid4())
+        event = baker.make('event.Event', name='Závod', leader=self.leader, bills_solved=True)
+        self.url = reverse('events:bills_success', args=[event.pk, self.leader.leader_key])
+        self.bills_link = f'href="{reverse("events:bills", args=[event.pk, self.leader.leader_key])}"'
+        self.list_link = f'class="btn btn-primary" href="{reverse("events:list")}"'
+        self.login_link = f'class="btn btn-primary" href="{reverse("login")}"'
+
+    def _get(self, user=None):
+        if user:
+            self.client.force_login(user)
+        response = self.client.get(self.url)
+        self.assertContains(response, self.bills_link)
+        return response
+
+    def test_leader_with_the_permission_can_go_to_the_event_list(self):
+        response = self._get(baker.make('account.Account', is_superuser=True, key=uuid.uuid4()))
+        self.assertContains(response, self.list_link)
+        self.assertContains(response, 'skob-header')
+
+    def test_member_without_the_permission_gets_only_the_menu(self):
+        response = self._get(baker.make('account.Account', key=uuid.uuid4()))
+        self.assertNotContains(response, reverse('events:list') + '"')
+        self.assertNotContains(response, self.login_link)
+        self.assertContains(response, 'skob-header')
+
+    def test_leader_who_is_not_signed_in_can_sign_in(self):
+        response = self._get()
+        self.assertContains(response, self.login_link)
+        self.assertContains(response, 'skob-header')
+        self.assertNotContains(response, 'userDropdown')

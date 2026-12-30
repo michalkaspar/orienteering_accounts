@@ -1,0 +1,49 @@
+{% extends "base.html" %}{% load i18n static %}
+
+{% block title %}{% trans "Pravidla pro vedoucí závodů" %}{% endblock title %}
+
+{% block scripts %}
+    {{ block.super }}
+    <script src="{% static 'js/leader_rules.js' %}"></script>
+{% endblock %}
+
+{% block main_content %}
+    <div class="page-header">
+        <h1>{% trans "Pravidla pro vedoucí závodů" %}</h1>
+        <div class="page-header__actions">
+            <a class="btn btn-secondary" href="{% url "events:list" %}">{% trans "Seznam závodů" %}</a>
+        </div>
+    </div>
+    <p>{% trans "Jakmile se na závod přihlásí první člen klubu, IS mu přidělí vedoucího a pošle vedoucímu e-mail. Pravidla se zkouší shora a platí první, které na závod sedí. U závodu můžeš vedoucího kdykoliv změnit." %}</p>
+
+    {% if formset.total_error_count %}
+    <div class="alert alert-danger" role="alert">{% trans "Pravidla se neuložila, oprav červené popisky." %}</div>
+    {% endif %}
+
+    <form method="post" id="leader-rules">
+        {% csrf_token %}
+        {{ formset.management_form }}
+        <div id="rules">
+            {% for form in formset %}{% include "event/includes/leader_rule_form.html" %}{% endfor %}
+        </div>
+        <template id="rule-template">{% include "event/includes/leader_rule_form.html" with form=formset.empty_form %}</template>
+        <div class="page-header__actions">
+            <button type="submit" class="btn btn-success">{% trans "Uložit pravidla" %}</button>
+            <button type="button" class="btn btn-secondary" id="add-rule">+ {% trans "Přidat pravidlo" %}</button>
+        </div>
+    </form>
+
+    {% if events_without_leader %}
+    <h2 class="mt-5">{% trans "Budoucí závody bez vedoucího" %}</h2>
+    <p>{% trans "Uložená pravidla můžeš použít i na závody, které už IS zpracovává a vedoucího nemají." %}</p>
+    <ul>
+        {% for event in events_without_leader %}
+        <li><a href="{% url "events:detail" event.pk %}">{{ event.name }}</a> ({{ event.date|date:"j. n. Y" }}, {{ event.level.name }}, {{ event.region }})</li>
+        {% endfor %}
+    </ul>
+    <form method="post" onsubmit="return confirm('{% trans "Doplnit vedoucí podle uložených pravidel? Každému přijde e-mail o jeho závodech." %}')">
+        {% csrf_token %}
+        <button type="submit" name="apply" value="1" class="btn btn-warning">{% trans "Doplnit vedoucí podle pravidel" %}</button>
+    </form>
+    {% endif %}
+{% endblock %}

@@ -10,8 +10,9 @@ from django.utils.translation import gettext_lazy as _
 
 from orienteering_accounts.account.models import Account, Transaction
 from orienteering_accounts.entry.models import Entry, EntryCost
-from orienteering_accounts.event.models import Event, SharedCost
+from orienteering_accounts.event.models import Event, EventLeaderRule, SharedCost
 from orienteering_accounts.event.settlement import Settlement
+from orienteering_accounts.oris import choices as oris_choices
 
 
 class EventForm(forms.ModelForm):
@@ -49,6 +50,34 @@ class EventForm(forms.ModelForm):
         model = Event
         fields = ['handled', 'leader']
         labels = {'handled': 'Zpracovávat v ISu', 'leader': 'Vedoucí'}
+
+
+class LeaderRuleForm(forms.ModelForm):
+
+    class Meta:
+        model = EventLeaderRule
+        fields = ('position', 'level', 'region', 'leader')
+        widgets = {'position': forms.HiddenInput()}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['position'].required = False
+        self.fields['level'].choices = [('', _('jakákoli')), *oris_choices.LEVELS]
+        self.fields['region'].choices = [('', _('jakákoli')), *oris_choices.REGIONS]
+        self.fields['leader'].queryset = Account.objects.order_by('-leader_priority', 'last_name', 'first_name')
+        self.fields['leader'].empty_label = _('nikdo')
+        for name in ('level', 'region', 'leader'):
+            self.fields[name].widget.attrs.update({'class': 'form-select', 'aria-label': self.fields[name].label})
+
+    def clean_position(self):
+        return self.cleaned_data['position'] or 0
+
+    def has_changed(self):
+        # A new rule for everybody without a leader has nothing filled in, but it was added on purpose
+        return True
+
+
+LeaderRuleFormSet = forms.modelformset_factory(EventLeaderRule, form=LeaderRuleForm, extra=0, can_delete=True)
 
 
 class EventKindForm(forms.ModelForm):

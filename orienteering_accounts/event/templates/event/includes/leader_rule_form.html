@@ -1,0 +1,19 @@
+{% load i18n %}
+<fieldset class="panel cost" data-rule="{{ form.prefix }}">
+    <legend class="visually-hidden">{% trans "Pravidlo" %}</legend>
+    {{ form.id }}{{ form.position }}
+    <div hidden>{{ form.DELETE }}</div>
+    <div class="cost__fields">
+        {% for field in form.visible_fields %}{% if field.name != 'DELETE' %}
+        <div class="cost__field cost__field--medium">
+            <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
+            {% for error in field.errors %}<span class="u-color-danger">{{ error }}</span>{% endfor %}
+        </div>
+        {% endif %}{% endfor %}
+        <div class="page-header__actions">
+            <button type="button" class="btn btn-secondary" data-move="up" title="{% trans "Posunout výš" %}" aria-label="{% trans "Posunout výš" %}"><i class="fa fa-arrow-up" aria-hidden="true"></i></button>
+            <button type="button" class="btn btn-secondary" data-move="down" title="{% trans "Posunout níž" %}" aria-label="{% trans "Posunout níž" %}"><i class="fa fa-arrow-down" aria-hidden="true"></i></button>
+            <button type="button" class="btn btn-secondary" data-remove>{% trans "Odebrat" %}</button>
+        </div>
+    </div>
+</fieldset>
