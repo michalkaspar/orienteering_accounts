@@ -15,8 +15,9 @@ All three are read in `orienteering_accounts/settings/base.py`.
 | `PROJECT_OIDC_EMAIL_DOMAIN` | Domain for the synthetic e-mail addresses sent to WordPress |
 
 All three default to an empty string. Set every one of them before use.
-`PROJECT_OIDC_EMAIL_DOMAIN` is not validated: with an empty value every member
-gets an address ending in `@`.
+With an empty `PROJECT_OIDC_EMAIL_DOMAIN` the IS raises `ImproperlyConfigured`
+when it builds the claims, so logins through WordPress fail instead of sending
+addresses ending in `@`.
 
 ### Generating the key
 
@@ -25,7 +26,20 @@ gets an address ending in `@`.
 Store the whole PEM (including the `-----BEGIN ...` and `-----END ...` lines)
 in `PROJECT_OIDC_RSA_PRIVATE_KEY` on a single line, with every line break
 written as the two characters `\n`. The settings replace `\n` with real line
-breaks when they load. Keep the key secret and out of git.
+breaks when they load. Keep the key secret and out of git. The value looks
+like this (placeholder content, not a real key):
+
+    PROJECT_OIDC_RSA_PRIVATE_KEY=-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA...placeholder...\n-----END RSA PRIVATE KEY-----\n
+
+### Production settings
+
+- `PROJECT_MAIN_DOMAIN` (the `PROJECT_DOMAIN` setting) must be the public host
+  of the IS, for example `is.example.cz`, without scheme. Password links are
+  built as `https://<PROJECT_MAIN_DOMAIN>/password/...`, so a wrong value sends
+  members to the wrong site. Only when it is empty (local development) the
+  link is built from the request.
+- `PROJECT_ALLOWED_HOSTS` must list the real host names explicitly, for
+  example `is.example.cz`. Never use `*`.
 
 The issuer must match what the WordPress plugin expects. Use the same
 `https://<is-host>/o` everywhere.
@@ -46,6 +60,23 @@ cannot receive mail. See "Operating notes".
 
 Check that `https://<is-host>/o/.well-known/openid-configuration` returns a
 JSON document and that its `issuer` is the value of `PROJECT_OIDC_ISS_ENDPOINT`.
+
+### Key rotation
+
+The library publishes the active key and any keys in its
+`OIDC_RSA_PRIVATE_KEYS_INACTIVE` setting (a list of PEM strings, default empty)
+in the JWKS document. Inactive keys are never used to sign, only to verify
+tokens signed earlier. To rotate:
+
+1. Generate a new key with `openssl genrsa 4096`.
+2. Put the new key in `PROJECT_OIDC_RSA_PRIVATE_KEY`.
+3. Add the old key to `OIDC_RSA_PRIVATE_KEYS_INACTIVE` in `OAUTH2_PROVIDER`.
+4. Restart the application. Remove the old key once tokens signed with it have
+   expired.
+
+The project settings do not read `OIDC_RSA_PRIVATE_KEYS_INACTIVE` from the
+environment yet, so rotation needs a change to `settings/base.py`. Without it,
+replacing the key makes all tokens signed with the old key fail verification.
 
 ## 3. Registering the WordPress site
 
@@ -120,6 +151,9 @@ Returned in the ID token and from the userinfo endpoint.
 | `role` | `profile` | Name of the IS role; omitted when the account has no role |
 | `email` | `email` | `<registration number>@<PROJECT_OIDC_EMAIL_DOMAIN>`, lower case |
 
+IS superusers get no special treatment in WordPress. Only the name of their IS
+role is sent, and no `role` claim at all if they have no role.
+
 The scope list must contain `profile`, otherwise `role` is not sent. The real
 e-mail address of the member is never sent. `email_verified` is not sent.
 
@@ -139,3 +173,21 @@ e-mail address of the member is never sent. `email_verified` is not sent.
   using their registration number. The link goes to the e-mail addresses on the
   account. Members without an e-mail address on their account cannot use it: an
   administrator sets their password in the IS.
+
+## 6. Tokens and password links
+
+- Refresh tokens last 30 days (`REFRESH_TOKEN_EXPIRE_SECONDS`). After that the
+  member has to log in again.
+- When a member sets a password through the e-mail link, all OAuth tokens of
+  that account are deleted. The member is signed out of WordPress at the next
+  token refresh, not immediately.
+- Expired tokens stay in the database until they are purged. Schedule
+  `python manage.py cleartokens` to run daily (cron or the platform scheduler).
+- Password link limits, per registration number and overall. Beyond a limit
+  the IS sends nothing and gives the same response as for any request:
+
+  | Limit | Setting | Value |
+  | --- | --- | --- |
+  | Per registration number, per hour | `PASSWORD_LINK_MAX_PER_HOUR` | 3 |
+  | Per registration number, per 24 hours | `PASSWORD_LINK_MAX_PER_DAY` | 6 |
+  | All numbers together, per hour | `PASSWORD_LINK_GLOBAL_MAX_PER_HOUR` | 100 |
