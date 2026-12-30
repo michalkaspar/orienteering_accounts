@@ -87,6 +87,11 @@ class Level(BaseModel):
     name: str = Field(alias='NameCZ')
 
 
+class Sport(BaseModel):
+    oris_id: int = Field(alias='ID')
+    name: str = Field(alias='NameCZ')
+
+
 class SIType(BaseModel):
     oris_id: int = Field(alias='ID')
     name: str = Field(alias='Name')
@@ -99,6 +104,7 @@ class Event(BaseModel):
     organizer_1: Organizer = Field(alias='Org1')
     organizer_2: typing.Any = Field(alias='Org2')
     region: str = Field(alias='Region')
+    sport: typing.Optional[Sport] = Field(alias='Sport')
     discipline: Discipline = Field(alias='Discipline')
     level: Level = Field(alias='Level')
     ranking: Decimal = Field(alias='Ranking')

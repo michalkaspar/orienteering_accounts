@@ -188,11 +188,11 @@ class SeasonTestCase(TestCase):
         for born_year, inactive, *expected in cases:
             account = Account(born_year=born_year, is_inactive_member=inactive, registration_number='TZL0001')
             for year, fee in zip((2026, 2027), expected):
-                event = mock.Mock(date=date(year, 5, 1), is_relay=False, is_multi_stage=False, is_stage=False, is_without_club_contribution=False, organizer_1={})
-                event.get_category_fee.return_value = Decimal(100)
-                entry = mock.Mock(event=event, account=account, fee=100)
-                with self.subTest(born_year=born_year, inactive=inactive, year=year), freeze_time('2027-01-10'):
-                    self.assertEqual(Entry.get_feed_after_club_discount(entry), fee)
+                event = Event(date=date(year, 5, 1), level={'oris_id': 4}, discipline={'oris_id': 2}, organizer_1={})
+                entry = Entry(event=event, account=account, fee=100)
+                with self.subTest(born_year=born_year, inactive=inactive, year=year), freeze_time('2027-01-10'), \
+                        mock.patch.object(Event, 'get_category_fee', return_value=Decimal(100)):
+                    self.assertEqual(entry.fee_after_club_discount_future, fee)
 
     def test_everybody_pays_the_whole_entry_fee_outside_the_rankings(self):
         for level, *expected in ((6, 100, 100), (13, 100, 100), (18, 100, 100), (4, 0, 50)):  # 4 = regional ranking
@@ -286,11 +286,15 @@ class MembershipEmailsTestCase(TestCase):
         make_account('7502', 75, is_inactive_member=True)
         self._run('2027-01-04')
         body = {message.to[0]: message.body for message in mail.outbox}
-        for text in ('ročníky 2009–2019', 'ročník 2020 a mladší', '15.02.2027', '28.02.2027', 'Částka: 5500', '20270801', '2750'):
+        for text in ('ročníky 2009–2019', '15. 2. 2027', '1. 3. 2027', 'Částka: 5500', '20270801', '2750'):
             self.assertIn(text, body['0801@example.com'])
         self.assertIn('Částka: 3000', body['7501@example.com'])
         self.assertIn('Částka: 1500', body['7502@example.com'])
-        self.assertIn('Částka: 500 Kč', body['2001@example.com'])
+        self.assertIn('za 1500 Kč', body['7501@example.com'])
+        self.assertIn('neaktivního člena', body['7502@example.com'])
+        for text in ('Částka: 500 Kč', 'ročník 2020 a mladší', 'stojí 250 Kč'):
+            self.assertIn(text, body['2001@example.com'])
+        self.assertIn('LOB nebo Trail-O: 250 Kč', body['0801@example.com'])
         self.assertIn('nadvakrát', body['0801@example.com'])
         self.assertNotIn('nadvakrát', body['2001@example.com'])
         self.assertIn('platí celé samy', body['2001@example.com'])
@@ -322,7 +326,7 @@ class SeasonViewsTestCase(TestCase):
 
     def test_admin_sees_the_pages(self):
         self._login('view_payment_period', 'edit_payment_period')
-        for url, text in zip(self.urls, ('5500', 'emails_enabled', '2027-02-15', 'Částka: 500 Kč', '5500 Kč', '3000 Kč', '1500 Kč')):
+        for url, text in zip(self.urls, ('5500', 'emails_enabled', '2027-02-15', '500&nbsp;Kč', '5500&nbsp;Kč', '3000&nbsp;Kč', '1500&nbsp;Kč')):
             with self.subTest(url=url):
                 self.assertContains(self.client.get(url), text)
 

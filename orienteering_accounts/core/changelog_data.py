@@ -293,4 +293,26 @@ CHANGELOG_ENTRIES = [
             'Uložený nulový dluh se při dalším otevření vyúčtování zobrazí jako 0, ne jako původně vypočtená částka.',
         ],
     },
+    {
+        'version': 'v0.31.0',
+        'date': date(2026, 12, 30),
+        'items': [
+            'Členové se mohou hlásit na klubové akce a štafety. Trenéři akce vypisují a spravují přihlášky.',
+            'Závod lze vyúčtovat celý najednou, včetně společných nákladů a toho, co hradí klub.',
+            'Členské příspěvky na rok 2027: částky podle roku, výzvy k platbě e-mailem, měsíční kontrola členů v ORISu a ruční přiřazení nespárovaných plateb.',
+            'Členové si sami nastaví heslo e-mailem a účtem z IS se přihlásí i na nový web klubu.',
+            'Nový vzhled aplikace i e-mailů podle klubového webu. Zrušené závody se neúčtují, vyúčtování čeká na výsledky v ORISu, platby z banky se párují přísněji.',
+        ],
+    },
+    {
+        'version': 'v0.32.0',
+        'date': date(2026, 12, 30),
+        'items': [
+            'Vedoucí závodů se přidělují sami podle pravidel (úroveň závodu a oblast). Pravidla se nastavují na stránce Události > Pravidla pro vedoucí.',
+            'Správce může členovi poslat e-mailem odkaz na nastavení hesla, heslo pak sám nezná.',
+            'Příspěvek na ubytování pro licenci B se počítá z lepšího umístění v lesním a sprintovém rankingu.',
+            'Vedoucí vidí na stránkách vyúčtování a přihlášek menu aplikace; po uložení vyúčtování se dostane zpět na závody.',
+            'Přihlášky z ORISu se stahují s klíčem klubu, aplikace už nepotřebuje osobní přihlášení člena.',
+        ],
+    },
 ]

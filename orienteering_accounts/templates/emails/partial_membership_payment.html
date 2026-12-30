@@ -1,14 +1,12 @@
 {% extends "emails/base.html" %}
-{% load i18n %}
+{% load core %}
 
 {% block body %}
-    {% trans "Ahoj," %}<br>
-    <br>
-    {% trans "od člena" %} {{ account.full_name }} ({{ account.registration_number }}) {% trans "přišel příspěvek" %} {{ amount }} {% trans "Kč. Je nižší než" %} {{ minimum }} {% trans "Kč, proto IS platbu uložil, ale příspěvky nebere jako zaplacené." %}
-    <br>
-    <br>
-    {% trans "Pokud je částka v pořádku, otevři v IS účet člena, u platby zvol Upravit a vyber období. Tím se příspěvky označí jako zaplacené. Jinak se prosím ozvi členovi, ať zbytek doplatí se stejným variabilním symbolem. Platby se sečtou samy." %}
-    <br>
-    <br>
-    {% trans "Odkaz do IS: " %}<a href="https://is.skob-zlin.cz{% url "accounts:detail" account.pk %}">{{ account.full_name }}</a>
+<h1>Neúplný příspěvek</h1>
+<p>Ahoj,</p>
+<p>od člena <strong>{{ account.full_name }}</strong> ({{ account.registration_number }}) přišel příspěvek <strong>{{ amount }} Kč</strong>. Je nižší než {{ minimum }} Kč, proto IS platbu uložil, ale příspěvky nebere jako zaplacené.</p>
+<p>Pokud je částka v pořádku, otevři v ISu účet člena, u platby zvol Upravit a vyber období. Tím se příspěvky označí jako zaplacené.</p>
+<p>Jinak se prosím ozvi členovi, ať zbytek doplatí se stejným variabilním symbolem. Platby se sečtou samy.</p>
+{% url "accounts:detail" account.pk as path %}{% project_url path as link %}
+{% include "emails/includes/button.html" with url=link label="Otevřít účet člena" %}
 {% endblock %}

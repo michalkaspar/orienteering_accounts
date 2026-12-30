@@ -114,21 +114,10 @@ class ORISClient:
         return response
 
     @classmethod
-    def make_request(cls, method: str, endpoint: str, params: dict = None, data: dict = None, **kwargs):
+    def make_request(cls, endpoint: str, request_func, url: str, **kwargs):
         cls._consume_request_budget(endpoint)
 
-        default_params = {
-            'format': 'json',
-            'method': endpoint
-        }
-
-        if params:
-            default_params.update(**params)
-
-        params = default_params
-        request_func = getattr(requests, method.lower())
-
-        response = cls.request_with_retry(request_func, settings.ORIS_API_URL, params=params, json=data, **kwargs)
+        response = cls.request_with_retry(request_func, url, **kwargs)
         response.raise_for_status()
 
         if not response:
@@ -140,15 +129,37 @@ class ORISClient:
 
     @classmethod
     def make_get_request(cls, endpoint, params: dict = None, **kwargs):
-        return cls.make_request('GET', endpoint, params=params, **kwargs)
+        params = {'format': 'json', 'method': endpoint, **(params or {})}
+
+        return cls.make_request(endpoint, requests.get, settings.ORIS_API_URL, params=params, **kwargs)
 
     @classmethod
-    def make_put_request(cls, endpoint, data: dict = None, **kwargs):
-        return cls.make_request('PUT', endpoint, data=data, **kwargs)
+    def make_club_request(cls, endpoint, params: dict = None, club_key: str = None, **kwargs):
+        """
+        Request authorized by the club key. It is a POST with everything in the
+        body, so that the key never ends up in a URL (access logs, error messages).
+        """
+        data = {'format': 'json', 'method': endpoint, **(params or {})}
+        club_key = club_key or settings.CLUB_KEY
 
-    @classmethod
-    def make_post_request(cls, endpoint, data: dict = None, **kwargs):
-        return cls.make_request('POST', endpoint, data=data, **kwargs)
+        if club_key:
+            data['clubkey'] = club_key
+
+        # requests turns a redirected POST into a GET without the body, ORIS would then get no parameters at all.
+        url = settings.ORIS_API_URL.replace('http://', 'https://', 1)
+
+        return cls.make_request(endpoint, cls._post_without_redirect, url, data=data, **kwargs)
+
+    @staticmethod
+    def _post_without_redirect(url, **kwargs):
+        response = requests.post(url, allow_redirects=False, **kwargs)
+
+        if response.is_redirect:
+            raise requests.exceptions.TooManyRedirects(
+                f'ORIS API redirects to {response.headers["Location"]}, update PROJECT_ORIS_API_URL.'
+            )
+
+        return response
 
     @classmethod
     def get_registered_users(cls,
@@ -232,11 +243,10 @@ class ORISClient:
     def get_event_entries(cls, event_id: int, club_id: int = settings.CLUB_ID) -> typing.List[BaseEntry]:
         params = {
             'eventid': event_id,
-            'clubid': club_id,
-            'username': settings.ORIS_API_USERNAME,
-            'password': settings.ORIS_API_PASSWORD
+            'clubid': club_id
         }
-        response_data = cls.make_get_request('getEventEntries', params=params)
+        # ORIS returns the entries to anyone, the club notes only with the club key.
+        response_data = cls.make_club_request('getEventEntries', params=params)
 
         entries = []
 
@@ -284,17 +294,16 @@ class ORISClient:
         return additional_services
 
     @classmethod
-    def set_club_entry_rights(cls, user_id: int, club_member_id: int, can_entry_self: bool, club_key: int = settings.CLUB_KEY):
+    def set_club_entry_rights(cls, user_id: int, club_member_id: int, can_entry_self: bool, club_key: typing.Optional[str] = None):
         params = {
-            'clubuser': club_member_id,
-            'clubkey': club_key
+            'clubuser': club_member_id
         }
 
-        club_member = cls.get_club_member(user_id)
+        club_member = cls.get_club_member(user_id, club_key=club_key)
 
         params.update(self=int(can_entry_self), other=club_member.allow_entry_other)
 
-        response = cls.make_get_request('setClubEntryRights', params=params)
+        response = cls.make_club_request('setClubEntryRights', params=params, club_key=club_key)
 
         # AllowEntrySelf just changed, so the cached roster is stale.
         cls.invalidate_club_members_cache()
@@ -316,11 +325,11 @@ class ORISClient:
         return None
 
     @classmethod
-    def get_club_members(cls, club_key: int = settings.CLUB_KEY) -> typing.Dict[int, ClubMember]:
+    def get_club_members(cls, club_key: typing.Optional[str] = None) -> typing.Dict[int, ClubMember]:
         response_data = cache.get(settings.ORIS_CLUB_USER_LIST_CACHE_KEY)
 
         if response_data is None:
-            response_data = cls.make_get_request('getClubUserList', params={'clubkey': club_key})
+            response_data = cls.make_club_request('getClubUserList', club_key=club_key)
 
             if response_data:
                 # An empty payload means ORIS hiccupped; caching it would starve
@@ -348,12 +357,13 @@ class ORISClient:
         cache.delete(settings.ORIS_CLUB_USER_LIST_CACHE_KEY)
 
     @classmethod
-    def get_club_member(cls, user_id: int, club_key: int = settings.CLUB_KEY) -> typing.Optional[ClubMember]:
+    def get_club_member(cls, user_id: int, club_key: typing.Optional[str] = None) -> typing.Optional[ClubMember]:
         return cls.get_club_members(club_key=club_key).get(int(user_id))
 
     @classmethod
-    def get_ranking(cls, gender: Gender, date_: typing.Optional[date], sport: int = oris_choices.SPORT_OB) -> typing.List[UserRanking]:
-        url = f'{settings.ORIS_URL}ranking_export?date={date_.isoformat()}&sport={sport}&gender={gender}&ranktype=8&csv=1'
+    def get_ranking(cls, gender: Gender, date_: typing.Optional[date], sport: int = oris_choices.SPORT_OB,
+                    rank_type: int = oris_choices.RANKING_SPRINT) -> typing.List[UserRanking]:
+        url = f'{settings.ORIS_URL}ranking_export?date={date_.isoformat()}&sport={sport}&gender={gender}&ranktype={rank_type}&csv=1'
 
         response = cls.request_with_retry(requests.get, url)
         response.raise_for_status()

@@ -1,9 +1,18 @@
-{% extends "base.html" %}{% load i18n forms account entry %}
-
-{% block navbar %}{% endblock %}
+{% extends "base.html" %}{% load i18n %}
 
 {% block main_content %}
-    <h4 style="text-align: center; margin-top: 15px;">Hotovo, díky za kontrolu/úpravu</h4>
+    <h1>{{ event.name }} - {% trans "Vyúčtování" %}</h1>
+
+    <div class="alert alert-success" role="alert">{% trans "Hotovo, vyúčtování je uložené. Díky!" %}</div>
+
+    <div class="page-header__actions">
+        {% if can_view_events %}
+        <a class="btn btn-primary" href="{% url "events:list" %}">{% trans "Seznam závodů" %}</a>
+        {% elif request.user.is_anonymous %}
+        <a class="btn btn-primary" href="{% url "login" %}">{% trans "Přihlásit se do ISu" %}</a>
+        {% endif %}
+        <a class="btn btn-secondary" href="{% url "events:bills" event.pk event.leader.leader_key %}">{% trans "Zpět na vyúčtování" %}</a>
+    </div>
 {% endblock %}
 
 {% block right-sidebar %}

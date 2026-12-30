@@ -90,9 +90,11 @@ class ImportTestCase(TestCase):
 
     @mock.patch('orienteering_accounts.account.models.Account.add_to_google_workspace_group')
     @mock.patch('orienteering_accounts.account.models.Account.send_account_created_info_email')
+    @mock.patch('orienteering_accounts.oris.client.ORISClient.make_club_request',
+                side_effect=_oris_response)
     @mock.patch('orienteering_accounts.oris.client.ORISClient.make_get_request',
                 side_effect=_oris_response)
-    def test_import_accounts_from_oris(self, mock_get_registered_users, mock_email, mock_group):
+    def test_import_accounts_from_oris(self, mock_get_registered_users, mock_club_request, mock_email, mock_group):
         # upsert_from_oris assigns this role to every newly created account;
         # it is normally seeded in the production database, not by a migration.
         Role.objects.create(name='Člen')

@@ -23,16 +23,13 @@ class LeaderKeyTestCase(TestCase):
     def _preview_url(self, key, event=None):
         return reverse('events:entries_preview', args=[(event or self.event).pk, key])
 
-    def _post_data(self, debt='1'):
+    def _post_data(self):
         return {
-            'form-TOTAL_FORMS': '1',
-            'form-INITIAL_FORMS': '1',
-            'form-MIN_NUM_FORMS': '0',
-            'form-MAX_NUM_FORMS': '1000',
-            'form-0-id': str(self.entry.pk),
-            'form-0-debt': debt,
-            'form-0-other_debt': '',
-            'form-0-debt_note': '',
+            'kind_override': 'B',
+            'costs-TOTAL_FORMS': '0',
+            'costs-INITIAL_FORMS': '0',
+            f'club__{self.entry.pk}__fee': '199',
+            f'rule__{self.entry.pk}__fee': '0',
         }
 
     def _assert_nothing_changed(self):
@@ -52,7 +49,8 @@ class LeaderKeyTestCase(TestCase):
         self._assert_nothing_changed()
 
     def test_post_with_event_leaders_key_saves(self):
-        response = self.client.post(self._bills_url(self.leader.leader_key), self._post_data())
+        with mock.patch('orienteering_accounts.event.models.ORISClient.get_event_results', return_value={}):
+            response = self.client.post(self._bills_url(self.leader.leader_key), self._post_data())
         self.assertEqual(response.status_code, 302)
         self.event.refresh_from_db()
         self.assertTrue(self.event.bills_solved)
@@ -91,3 +89,38 @@ class LeaderKeyTestCase(TestCase):
         event = baker.make('event.Event', leader=None, bills_solved=True)
         url = reverse('events:bills_success', args=[event.pk, self.leader.leader_key])
         self.assertEqual(self.client.get(url).status_code, 404)
+
+
+class BillsSuccessNavigationTestCase(TestCase):
+
+    def setUp(self):
+        self.leader = baker.make('account.Account', leader_key=uuid.uuid4())
+        event = baker.make('event.Event', name='Závod', leader=self.leader, bills_solved=True)
+        self.url = reverse('events:bills_success', args=[event.pk, self.leader.leader_key])
+        self.bills_link = f'href="{reverse("events:bills", args=[event.pk, self.leader.leader_key])}"'
+        self.list_link = f'class="btn btn-primary" href="{reverse("events:list")}"'
+        self.login_link = f'class="btn btn-primary" href="{reverse("login")}"'
+
+    def _get(self, user=None):
+        if user:
+            self.client.force_login(user)
+        response = self.client.get(self.url)
+        self.assertContains(response, self.bills_link)
+        return response
+
+    def test_leader_with_the_permission_can_go_to_the_event_list(self):
+        response = self._get(baker.make('account.Account', is_superuser=True, key=uuid.uuid4()))
+        self.assertContains(response, self.list_link)
+        self.assertContains(response, 'skob-header')
+
+    def test_member_without_the_permission_gets_only_the_menu(self):
+        response = self._get(baker.make('account.Account', key=uuid.uuid4()))
+        self.assertNotContains(response, reverse('events:list') + '"')
+        self.assertNotContains(response, self.login_link)
+        self.assertContains(response, 'skob-header')
+
+    def test_leader_who_is_not_signed_in_can_sign_in(self):
+        response = self._get()
+        self.assertContains(response, self.login_link)
+        self.assertContains(response, 'skob-header')
+        self.assertNotContains(response, 'userDropdown')

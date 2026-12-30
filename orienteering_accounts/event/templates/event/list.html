@@ -1,8 +1,15 @@
-{% extends "base.html" %}{% load i18n core crispy_forms_tags %}
+{% extends "base.html" %}{% load i18n core account crispy_forms_tags %}
 
 {% block main_content %}
 
-    <h1>{% trans "Seznam závodů" %}</h1>
+    <div class="page-header">
+        <h1>{% trans "Seznam závodů" %}</h1>
+        {% ifperm edit_event %}
+        <div class="page-header__actions">
+            <a class="btn btn-secondary" href="{% url "events:leader_rules" %}">{% trans "Pravidla pro vedoucí" %}</a>
+        </div>
+        {% endifperm %}
+    </div>
 
     <div class="panel filters">{% crispy filter.form %}</div>
 

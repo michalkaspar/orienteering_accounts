@@ -72,6 +72,7 @@ INSTALLED_APPS = [
     'orienteering_accounts.core',
     'orienteering_accounts.account',
     'orienteering_accounts.event',
+    'orienteering_accounts.club_events',
     'orienteering_accounts.entry',
     'orienteering_accounts.sprint_relays',
     'anymail',
@@ -272,14 +273,15 @@ ORIS_SOURCE_TYPE_BULLETIN_ID = '1'
 
 ORIS_URL = config('PROJECT_ORIS_URL', '')
 ORIS_API_URL = config('PROJECT_ORIS_API_URL', '')
-ORIS_API_USERNAME = config('PROJECT_ORIS_API_USERNAME', '')
-ORIS_API_PASSWORD = config('PROJECT_ORIS_API_PASSWORD', '')
 
 ORIS_CLUB_USER_LIST_CACHE_KEY = 'oris_club_user_list'
 ORIS_CLUB_USER_LIST_CACHE_TIMEOUT = 60 * 60
 
 ORIS_REGISTRATIONS_CACHE_KEY_PATTERN = 'oris_registrations:{sport}:{year}'
 ORIS_REGISTRATIONS_CACHE_TIMEOUT = 60 * 60
+
+ORIS_RESULTS_CACHE_KEY_PATTERN = 'oris_results:{event_id}'
+ORIS_RESULTS_CACHE_TIMEOUT = 10 * 60
 
 ORIS_API_MAX_REQUESTS_PER_MINUTE = 60
 ORIS_API_DAILY_REQUEST_BUDGET = 5000
@@ -340,6 +342,13 @@ ORIS_RELAY_RACE_IDS = [5, 6, 15]
 
 ORIS_LEVEL_STAGE = 5
 ORIS_LEVELS_WITHOUT_CLUB_CONTRIBUTION = [6, 13, 18]  # other races, winter leagues, regional races
+
+# Levels that decide how the club contributes, the rest are other official races
+ORIS_LEVELS_CHAMPIONSHIP = [1]
+ORIS_LEVELS_A = [2, 7, 8]  # A ranking, Czech relay cup, Czech cup
+ORIS_LEVELS_MULTI_STAGE = [5, 16]
+# Championships where the club contributes to accommodation: long, middle, sprint, relays, sprint relays, knock-out sprint
+ORIS_CHAMPIONSHIP_DISCIPLINES_WITH_ACCOMMODATION = [1, 2, 3, 5, 15, 16]
 
 # Training events have no results in ORIS: seminars, stationary camps, training camps, national team
 ORIS_TRAINING_LEVEL_IDS = [15, 19, 21, 22]

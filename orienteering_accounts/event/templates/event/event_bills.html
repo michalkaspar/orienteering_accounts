@@ -1,61 +1,65 @@
-{% extends "base.html" %}{% load i18n forms account entry %}
+{% extends "base.html" %}{% load i18n static %}
 
-{% block navbar %}{% endblock %}
+{% block scripts %}
+    {{ block.super }}
+    <script src="{% static 'js/settlement.js' %}"></script>
+{% endblock %}
 
 {% block main_content %}
     <h1>{{ event.name }} - {% trans "Vyúčtování" %}</h1>
 
-    {% if debt_mismatch %}
+    {% if event.bills_solved %}
+    <div class="alert alert-info" role="alert">{% trans "Vyúčtování už je uzavřené. Když tu něco změníš a znovu uzavřeš, částky se členům opraví." %}</div>
+    {% endif %}
+    {% if event_balance %}
     <div class="alert alert-warning" role="alert">
-        {% blocktrans with local_sum=local_debt_sum oris_sum=event_balance.to_be_paid currency=event_balance.currency %}Součet dluhů ({{ local_sum }} {{ currency }}) neodpovídá zůstatku v ORISu ({{ oris_sum }} {{ currency }}).{% endblocktrans %}
+        {% blocktrans with local_sum=settlement.oris_total oris_sum=event_balance.to_be_paid currency=event_balance.currency %}Startovné a služby dají dohromady {{ local_sum }} {{ currency }}, ale ORIS po klubu chce {{ oris_sum }} {{ currency }}.{% endblocktrans %}
     </div>
     {% endif %}
+    {% if form.costs.total_error_count %}
+    <div class="alert alert-danger" role="alert">{% trans "Něco chybí ve společných nákladech, podívej se na červené popisky." %}</div>
+    {% endif %}
 
-    <form method="post">
+    <form method="post" id="settlement-form" data-preview-url="{{ request.path }}?preview=1">
         {% csrf_token %}
-        {{ formset.management_form }}
-        <div class="table-responsive">
-        <table class="table table-stack" data-no-search>
-        <thead>
-            <tr>
-                <th>{% trans "Jméno a Příjmení" %}</th>
-                <th>{% trans "Registrační číslo" %}</th>
-                <th>{% trans "Kategorie" %}</th>
-                <th class="num">{% trans "Startovné" %}</th>
-                <th class="num">{% trans "Startovné po příspěvku oddílu" %}</th>
-                {% for _, additional_service in event.additional_services.items %}
-                    <th>{{ additional_service.NameCZ }}</th>
-                {% endfor %}
-                <th>{% trans "Dluh" %}</th>
-                <th>{% trans "Další náklady" %}</th>
-                <th>{% trans "Poznámka" %}</th>
-            </tr>
-        </thead>
-        <tbody>
-        {% for form in formset %}
-            {{ form.id }}
-            {% with form.instance as entry %}
-                <tr>
-                    <td class="strong" data-sort="{{ entry.account.full_name_inv }}">{{ entry.account.full_name }}</td>
-                    <td>{{ entry.account.registration_number }}</td>
-                    <td>{{ entry.category_name }}</td>
-                    <td class="num">{{ entry.fee }}{% if event.currency != "CZK" %} {{ event.currency }}{% endif %}</td>
-                    <td class="num">{{ entry.fee_after_club_discount }}{% if event.currency != "CZK" %} {{ event.currency }}{% endif %}</td>
-                    {% for _, additional_service in event.additional_services.items %}
-                        <td>{% entry_additional_service_value entry additional_service %}</td>
-                    {% endfor %}
-                    <td>{% form_field form.debt label=False %}</td>
-                    <td>{% form_field form.other_debt label=False %}</td>
-                    <td>{% form_field form.debt_note label=False %}</td>
-                </tr>
-            {% endwith %}
-        {% endfor %}
-        </tbody>
-        </table>
-        </div>
-        <button type="submit" class="btn btn-success">{% trans "Odeslat" %}</button>
-    </form>
 
+        <h2>{% trans "1. Zkontroluj, co přišlo z ORISu" %}</h2>
+        <div class="panel cost__fields">
+            <div class="cost__field cost__field--wide">
+                <label class="form-label" for="{{ form.kind_form.kind_override.id_for_label }}">{% trans "Druh závodu" %}</label>
+                {{ form.kind_form.kind_override }}
+            </div>
+            <p class="cost__field cost__field--text">
+                {% trans "Podle druhu závodu, věku, kategorie a licence IS předvyplní, kolik hradí klub. Když druh nesedí, změň ho." %}
+                {% if event.is_relay %}{% trans "Štafety hradí klub, ORIS u nich neposílá startovné na jednotlivé lidi." %}{% endif %}
+            </p>
+        </div>
+
+        <h2>{% trans "2. Zadej společné náklady" %}</h2>
+        <p class="text-muted">{% trans "Napiš celou částku v korunách a vyber, koho se týká. Na lidi ji rozdělí IS." %}</p>
+        {{ form.costs.management_form }}
+        <div id="costs">
+            {% for cost_form in form.costs %}{% include "event/includes/shared_cost_form.html" with form=cost_form %}{% endfor %}
+        </div>
+        <template id="cost-template">{% include "event/includes/shared_cost_form.html" with form=form.costs.empty_form %}</template>
+        <div class="page-header__actions mb-4">
+            <button type="button" class="btn btn-secondary" data-add-cost="TRANSPORT">+ {% trans "Doprava" %}</button>
+            <button type="button" class="btn btn-secondary" data-add-cost="ACCOMMODATION">+ {% trans "Ubytování" %}</button>
+            <button type="button" class="btn btn-secondary" data-add-cost="FOOD">+ {% trans "Strava" %}</button>
+            <button type="button" class="btn btn-secondary" data-add-cost="OTHER">+ {% trans "Jiné" %}</button>
+        </div>
+
+        <h2>{% trans "3. Zkontroluj částky u lidí" %}</h2>
+        <p class="text-muted">{% trans "Klikni na jméno a uvidíš, z čeho se částka skládá. Příspěvek klubu tam můžeš jednomu člověku změnit." %}</p>
+        <p class="alert alert-danger" id="settlement-error" role="alert" hidden>{% trans "Částky se nepodařilo přepočítat. Zkontroluj připojení a změň něco znovu." %}</p>
+        <div id="settlement-people">{% include "event/includes/settlement_people.html" %}</div>
+        {{ settlement.shared_cost_summaries|json_script:"settlement-summaries" }}
+
+        <div class="page-header__actions">
+            <button type="submit" class="btn btn-success">{% if event.bills_solved %}{% trans "Uložit opravu" %}{% else %}{% trans "Uzavřít a strhnout členům" %}{% endif %}</button>
+            {% if not event.bills_solved %}<button type="submit" name="draft" value="1" class="btn btn-secondary">{% trans "Uložit rozpracované" %}</button>{% endif %}
+        </div>
+    </form>
 {% endblock %}
 
 {% block right-sidebar %}

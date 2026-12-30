@@ -1,19 +1,37 @@
 import logging
+import re
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
-from django.template.defaultfilters import striptags
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Comment, Doctype
 
 logger = logging.getLogger(__name__)
 
 
 def _prepare_plaintext(html_content):
-    html_soup = BeautifulSoup(html_content, features="html.parser")
-    for a in html_soup.findAll('a'):
-        a.replaceWithChildren()
+    """Text for mail programs that do not show HTML: rows of tables on one line, links with their address."""
+    soup = BeautifulSoup(html_content, features="html.parser")
 
-    return striptags(str(html_soup))
+    for tag in soup.find_all(['head', 'img']):
+        tag.decompose()
+    for text in soup.find_all(string=True):
+        if isinstance(text, (Comment, Doctype)):
+            text.extract()
+        else:
+            text.replace_with(re.sub(r'\s+', ' ', text))
+    for link in soup.find_all('a', href=True):
+        label = link.get_text().strip()
+        if label != link['href'] and not link['href'].startswith('mailto:'):
+            link.replace_with(f'{label}: {link["href"]}')
+    for tag in soup.find_all(['br', 'li', 'tr', 'div', 'p', 'h1', 'h2', 'table', 'ul']):
+        if tag.name in ('br', 'li', 'tr', 'div'):
+            tag.insert_before('\n- ' if tag.name == 'li' else '\n')
+        else:
+            tag.insert_before('\n\n')
+            tag.insert_after('\n\n')
+
+    lines = [re.sub(r' +', ' ', line).strip() for line in soup.get_text().split('\n')]
+    return re.sub(r'\n{3,}', '\n\n', '\n'.join(lines)).strip()
 
 
 def send_email(recipient_list: list,

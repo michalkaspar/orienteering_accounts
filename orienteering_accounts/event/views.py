@@ -1,27 +1,28 @@
 import uuid
 from datetime import timedelta
-from decimal import Decimal
 
 import requests
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
 from django.db.models import QuerySet
+from django.template.loader import render_to_string
 from django.utils import timezone
 from django.views import View
 from django.views.generic import ListView, DetailView
 from django_filters.views import FilterView
 from django.urls import reverse
-from django.http import HttpResponse, HttpResponseRedirect, Http404
+from django.http import HttpResponse, HttpResponseRedirect, Http404, JsonResponse
 from django.shortcuts import render, get_object_or_404
 
 from orienteering_accounts.account.models import Account
 from orienteering_accounts.event.filters import EventFilter
-from orienteering_accounts.event.forms import EventForm, EventEntryBillFormSet
-from orienteering_accounts.event.models import Event
+from orienteering_accounts.event.forms import EventForm, LeaderRuleFormSet, SettlementForm
+from orienteering_accounts.event.models import Event, EventLeaderRule
+from orienteering_accounts.event.settlement import Settlement
 from orienteering_accounts.account import perms
 from orienteering_accounts.core.mixins import PermissionsRequiredMixin, has_any_permission
-from orienteering_accounts.oris.client import ORISClient
+from orienteering_accounts.oris.client import ORISClient, ORISRateLimitExceeded
 
 from django.utils.translation import ugettext_lazy as _
 
@@ -59,17 +60,45 @@ class EventDetail(LoginRequiredMixin, PermissionsRequiredMixin, View):
                 'form': form
             })
         event = form.save()
-        if form.cleaned_data.get('leader') and not event.leader.leader_key:
-            event.leader.leader_key = uuid.uuid4()
-            event.leader.save()
+        if event.leader:
+            event.leader.ensure_leader_key()
         if 'leader' in form.changed_data and event.leader:
             event.send_leader_assigned_email()
+        elif 'handled' in form.changed_data and event.handled:
+            event.assign_leader_by_rules()
         messages.add_message(
             self.request,
             messages.SUCCESS,
             _('Uloženo')
         )
         return HttpResponseRedirect(reverse('events:list'))
+
+
+class LeaderRules(LoginRequiredMixin, PermissionsRequiredMixin, View):
+    """Rules that choose the leader of a race once it starts to be handled."""
+    permissions_required = perms.event_edit_perms
+
+    def _render(self, formset):
+        return render(self.request, 'event/leader_rules.html', {
+            'formset': formset,
+            'events_without_leader': Event.get_events_without_leader(),
+        })
+
+    def get(self, request):
+        return self._render(LeaderRuleFormSet(queryset=EventLeaderRule.objects.all()))
+
+    def post(self, request):
+        if 'apply' in request.POST:
+            count = sum(event.assign_leader_by_rules() for event in Event.get_events_without_leader())
+            messages.success(request, _('Vedoucí doplněni, počet závodů: %(count)s') % {'count': count})
+            return HttpResponseRedirect(reverse('events:leader_rules'))
+
+        formset = LeaderRuleFormSet(request.POST, queryset=EventLeaderRule.objects.all())
+        if not formset.is_valid():
+            return self._render(formset)
+        formset.save()
+        messages.success(request, _('Pravidla jsou uložená. Platí pro závody, které IS začne zpracovávat od teď.'))
+        return HttpResponseRedirect(reverse('events:leader_rules'))
 
 
 class EventEntries(LoginRequiredMixin, PermissionsRequiredMixin, View):
@@ -105,52 +134,62 @@ class EventEntriesPreview(View):
 
 
 class EventBills(View):
+    """
+    The leader fills in the shared costs, the page asks for the amounts of the people (?preview) after every change.
+    """
+
+    def dispatch(self, request, *args, **kwargs):
+        self.event = get_event_for_leader_key(kwargs['pk'], kwargs['key'])
+        if self.event.has_bills_without_costs:
+            # Solved before the costs were recorded: a new settlement would change amounts already paid
+            return render(request, 'event/event_bills_old.html', {'event': self.event})
+        return super().dispatch(request, *args, **kwargs)
+
+    def _render(self, form: SettlementForm):
+        settlement = form.get_settlement()
+        return render(self.request, 'event/event_bills.html', {
+            'event': self.event,
+            'form': form,
+            'settlement': settlement,
+            'event_balance': self._get_event_balance(settlement),
+        })
+
+    def _get_event_balance(self, settlement: Settlement):
+        """Balance in ORIS, only when it differs from the entry fees here."""
+        if self.event.is_relay:
+            return None  # ORIS gives the fee of the whole team
+        try:
+            balance = ORISClient.get_club_event_balance(self.event.oris_id)
+        except (requests.RequestException, ORISRateLimitExceeded):
+            return None
+        return balance if balance and abs(settlement.oris_total - balance.to_be_paid) > 1 else None
 
     def get(self, request, pk, key):
-        event = get_event_for_leader_key(pk, key)
-
-        without_results = 'without_results' in request.GET
-        if not without_results and event.is_waiting_for_results:
-            return render(request, 'event/event_bills_no_results.html', {'event': event})
-
-        entries_qs = event.entries.order_by('account__registration_number')
-
-        formset = EventEntryBillFormSet(queryset=entries_qs)
-        local_debt_sum = sum(form.initial['debt'] for form in formset.forms)
-
-        try:
-            event_balance = ORISClient.get_club_event_balance(event.oris_id)
-        except requests.RequestException:
-            event_balance = None
-
-        debt_mismatch = event_balance is not None and abs(local_debt_sum - event_balance.to_be_paid) > Decimal('1')
-
-        return render(request, 'event/event_bills.html', {
-            'event': event,
-            'formset': formset,
-            'event_balance': event_balance,
-            'local_debt_sum': local_debt_sum,
-            'debt_mismatch': debt_mismatch,
-        })
+        if 'without_results' not in request.GET and self.event.is_waiting_for_results:
+            return render(request, 'event/event_bills_no_results.html', {'event': self.event})
+        return self._render(SettlementForm(self.event))
 
     def post(self, request, pk, key):
-        event = get_event_for_leader_key(pk, key)
+        form = SettlementForm(self.event, request.POST)
 
-        formset = EventEntryBillFormSet(request.POST, queryset=event.entries.all())
+        if 'preview' in request.GET:
+            settlement = form.get_settlement()
+            return JsonResponse({
+                'people': render_to_string(
+                    'event/includes/settlement_people.html', {'event': self.event, 'settlement': settlement}, request
+                ),
+                'costs': settlement.shared_cost_summaries,
+            })
 
-        if formset.is_valid():
-            formset.save()
-            event.bills_solved = True
-            event.processing_state = Event.ProcessingType.BILLS_SOLVED
-            event.bills_solved_at = timezone.now()
-            event.save(update_fields=['processing_state', 'bills_solved', 'bills_solved_at'])
+        if not form.is_valid():
+            return self._render(form)
 
-            return HttpResponseRedirect(reverse('events:bills_success', args=[event.pk, key]))
-
-        return render(request, 'event/event_bills.html', {
-            'event': event,
-            'formset': formset
-        })
+        close = 'draft' not in request.POST
+        form.save(close=close)
+        if close or self.event.bills_solved:
+            return HttpResponseRedirect(reverse('events:bills_success', args=[self.event.pk, key]))
+        messages.success(request, _('Rozpracované vyúčtování je uložené. Členům se zatím nic nestrhlo.'))
+        return HttpResponseRedirect(request.get_full_path())
 
 
 class EventBillsSuccess(View):
@@ -161,4 +200,7 @@ class EventBillsSuccess(View):
         if not event.bills_solved:
             raise Http404()
 
-        return render(request, 'event/event_bills_success.html')
+        return render(request, 'event/event_bills_success.html', {
+            'event': event,
+            'can_view_events': request.user.is_authenticated and has_any_permission(request.user, perms.event_view_perms),
+        })

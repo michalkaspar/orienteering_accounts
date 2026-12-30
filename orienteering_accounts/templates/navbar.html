@@ -7,11 +7,6 @@
 
   <div class="collapse navbar-collapse" id="navbarSupportedContent">
     <ul class="navbar-nav mr-auto">
-        {% ifperm view_events %}
-            <li class="nav-item">
-              <a class="nav-link" href="{% url "events:list" %}">{% trans "Události" %}</a>
-            </li>
-        {% endifperm %}
         {% ifperm view_account %}
             <li class="nav-item dropdown">
               <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
@@ -22,6 +17,7 @@
                     <a class="dropdown-item" href="{% url "accounts:list" %}">{% trans "Účty" %}</a>
                     <a class="dropdown-item" href="{% url "accounts:clubroom_chip_list" %}">{% trans "Čipy" %}</a>
                     <a class="dropdown-item" href="{% url "accounts:membership_check" %}">{% trans "Kontrola členů" %}</a>
+                    <a class="dropdown-item" href="{% url "accounts:race_support" %}">{% trans "Příspěvky klubu na závody" %}</a>
                   {% endifperm %}
                   {% ifperm view_role %}
                     <a class="dropdown-item" href="{% url "accounts:role:list" %}">{% trans "Role" %}</a>
@@ -39,13 +35,20 @@
               </div>
             </li>
         {% endifperm %}
-            <li class="nav-item dropdown">
+        {% ifperm view_event %}
+            <li class="nav-item">
               <a class="nav-link" href="{% url "events:list" %}">{% trans "Události" %}</a>
             </li>
-        {% ifperm view_event %}
-        {% endifperm %}
+        {% else %}{% ifperm view_event_list %}
+            <li class="nav-item">
+              <a class="nav-link" href="{% url "events:list" %}">{% trans "Události" %}</a>
+            </li>
+        {% endifperm %}{% endifperm %}
         <li class="nav-item">
-            <a class="nav-link" href="{% url "accounts:detail" request.user.id %}">{% trans "Můj účet" %}</a>
+            <a class="nav-link" href="{% url "club_events:list" %}">{% trans "Akce a přihlášky" %}</a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" href="{% ifperm view_account %}{% url "accounts:detail" request.user.id %}{% else %}{% url "accounts:transactions" request.user.key %}{% endifperm %}">{% trans "Můj účet" %}</a>
         </li>
     </ul>
     <ul class="navbar-nav ms-auto">
@@ -54,7 +57,7 @@
                 <i class="fas fa-user-circle"></i> {{ request.user.full_name }}
             </a>
             <div class="dropdown-menu dropdown-menu-end" aria-labelledby="userDropdown">
-                <a class="dropdown-item" href="{% url "accounts:detail" request.user.id %}">
+                <a class="dropdown-item" href="{% ifperm view_account %}{% url "accounts:detail" request.user.id %}{% else %}{% url "accounts:transactions" request.user.key %}{% endifperm %}">
                     <i class="fas fa-user me-2"></i>{% trans "Můj účet" %}
                 </a>
                 <div class="dropdown-divider"></div>

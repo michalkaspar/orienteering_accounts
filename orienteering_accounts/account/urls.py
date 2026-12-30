@@ -5,9 +5,10 @@ from orienteering_accounts.account.views import (
     RoleAddView, RoleEditView, AccountTransactionsEmbeddedView, AccountTransactionsView, PaymentPeriodEditView,
     PaymentPeriodListView,
     PaymentPeriodCreateView, TransactionEdit, TransactionDelete, ClubroomChipNumberView, ClubroomChipNumberExportView,
-    BankTransactionListView, AllBankTransactionsView, AccountPasswordSetView, MembershipSeasonListView,
+    BankTransactionListView, AllBankTransactionsView, AccountPasswordSetView, AccountPasswordLinkSendView,
+    MembershipSeasonListView,
     MembershipSeasonCreateView, MembershipSeasonEditView, MembershipSeasonPreviewView, BankTransactionAssignView,
-    MembershipCheckView
+    MembershipCheckView, RaceSupportView
 )
 
 app_name = 'accounts'
@@ -38,6 +39,7 @@ urlpatterns = [
     path('', AccountListView.as_view(), name='list'),
     path('export/', AccountExportView.as_view(), name='export'),
     path('membership-check/', MembershipCheckView.as_view(), name='membership_check'),
+    path('race-support/', RaceSupportView.as_view(), name='race_support'),
     path('clubroom-chip-list/', ClubroomChipNumberView.as_view(), name='clubroom_chip_list'),
     path('clubroom-chip-list/export/', ClubroomChipNumberExportView.as_view(), name='clubroom_chip_list_export'),
     path('role/', include(role_urlpatterns)),
@@ -46,6 +48,7 @@ urlpatterns = [
     path('<int:pk>/', AccountDetailView.as_view(), name='detail'),
     path('<int:pk>/edit/', AccountEditView.as_view(), name='edit'),
     path('<int:pk>/password-change/', AccountPasswordSetView.as_view(), name='password_change'),
+    path('<int:pk>/password-link/', AccountPasswordLinkSendView.as_view(), name='password_link_send'),
     path('<int:pk>/transaction/add/', TransactionCreate.as_view(), name='transaction_add'),
     path('transaction/<int:pk>/edit/', TransactionEdit.as_view(), name='transaction_edit'),
     path('transaction/<int:pk>/delete/', TransactionDelete.as_view(), name='transaction_delete'),

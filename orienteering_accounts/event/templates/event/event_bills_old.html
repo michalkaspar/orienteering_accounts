@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% load i18n %}
+
+{% block main_content %}
+    <h1>{{ event.name }} - {% trans "Vyúčtování" %}</h1>
+
+    <div class="alert alert-warning" role="alert">
+        {% trans "Tenhle závod byl vyúčtovaný ještě starým způsobem, takže tady už nejde změnit. Opravu udělá správce přímo v transakcích člena." %}
+    </div>
+{% endblock %}
+
+{% block right-sidebar %}
+{% endblock %}

@@ -1,6 +1,8 @@
 import io
 import logging
 import time
+from datetime import date
+from decimal import Decimal
 
 import xlsxwriter
 import jwt
@@ -16,6 +18,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.core.files.base import ContentFile
 from django.db import transaction
 from django.db.models import Q
+from django.db.models import Sum
 from django.http import HttpResponseRedirect, HttpResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, resolve_url
 from django.urls import reverse, reverse_lazy
@@ -46,9 +49,10 @@ from django.contrib.auth.views import LoginView, PasswordChangeView, PasswordRes
 
 from orienteering_accounts.account import login_code
 from orienteering_accounts.account.forms import LoginForm, LoginCodeForm, PasswordLinkRequestForm
-from orienteering_accounts.account.tokens import password_link_token_generator
+from orienteering_accounts.account.tokens import build_password_link, password_link_token_generator
 from orienteering_accounts.core.mixins import PermissionsRequiredMixin, has_any_permission
 from orienteering_accounts.core.models import ChangeLog
+from orienteering_accounts.entry.models import EntryCost
 
 logger = logging.getLogger(__name__)
 
@@ -389,7 +393,7 @@ class AccountPasswordSetView(LoginRequiredMixin, PermissionsRequiredMixin, Passw
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
-        kwargs.update(user=Account.objects.get(pk=self.kwargs['pk']))
+        kwargs.update(user=get_object_or_404(Account, pk=self.kwargs['pk']))
         return kwargs
 
     def form_valid(self, form):
@@ -400,8 +404,31 @@ class AccountPasswordSetView(LoginRequiredMixin, PermissionsRequiredMixin, Passw
 
     def get_context_data(self, **kwargs):
         context_data = super().get_context_data(**kwargs)
-        context_data.update(user=Account.objects.get(pk=self.kwargs['pk']))
+        context_data.update(object=context_data['form'].user, valid_for=password_link_valid_for())
         return context_data
+
+
+class AccountPasswordLinkSendView(LoginRequiredMixin, PermissionsRequiredMixin, View):
+    """An administrator sends a member the link to set a password. The limits of the public form do not apply."""
+    permissions_required = perms.account_edit_perms
+    http_method_names = ['post']
+
+    def post(self, request, pk):
+        account = get_object_or_404(Account, pk=pk)
+        password_page = HttpResponseRedirect(reverse('accounts:password_change', args=[account.pk]))
+        if not account.email:
+            messages.error(request, _('Odkaz nejde poslat, člen nemá v ISu e-mail.'))
+            return password_page
+        try:
+            account.send_password_link_email(build_password_link(request, account), sent_by_admin=True)
+        except Exception:
+            logger.exception('Sending the password link e-mail to %s failed.', account.registration_number)
+            messages.error(request, _('E-mail se nepodařilo odeslat. Zkuste to prosím znovu.'))
+            return password_page
+        messages.success(request, _('Odkaz pro nastavení hesla je odeslaný na: %(emails)s') % {
+            'emails': ', '.join(account.email_recipients),
+        })
+        return HttpResponseRedirect(account.get_absolute_url())
 
 
 class TransactionCreate(LoginRequiredMixin, PermissionsRequiredMixin, CreateView):
@@ -685,3 +712,41 @@ class MembershipCheckView(LoginRequiredMixin, PermissionsRequiredMixin, Template
         except Exception:
             logger.exception('Membership check failed')
         return context_data
+
+
+class RaceSupportView(LoginRequiredMixin, PermissionsRequiredMixin, TemplateView):
+    """How much the club paid for the races of every member in one year."""
+    template_name = 'account/race_support.html'
+    permissions_required = perms.account_view_perms
+
+    def get_context_data(self, **kwargs):
+        costs = EntryCost.objects.filter(entry__event__bills_solved=True)
+        years = [day.year for day in costs.dates('entry__event__date', 'year', order='DESC')] or [date.today().year]
+        requested = self.request.GET.get('year', '')
+        year = int(requested) if requested.isdigit() and int(requested) in years else years[0]
+
+        # The club never pays for food
+        kinds = [(kind, label) for kind, label in EntryCost.Kind.choices if kind != EntryCost.Kind.FOOD]
+        members = {}
+        for row in costs.filter(entry__event__date__year=year).values('entry__account', 'kind').annotate(
+            club=Sum('club_amount'), price=Sum('price')
+        ).order_by():
+            member = members.setdefault(row['entry__account'], {'by_kind': dict.fromkeys(dict(kinds), Decimal(0)), 'paid': Decimal(0)})
+            member['paid'] += row['price'] - row['club']
+            if row['kind'] in member['by_kind']:
+                member['by_kind'][row['kind']] += row['club']
+
+        rows = [
+            {
+                'account': account,
+                'amounts': list(members[account.pk]['by_kind'].values()),
+                'club': sum(members[account.pk]['by_kind'].values()),
+                'paid': members[account.pk]['paid'],
+            }
+            for account in Account.all_objects.filter(pk__in=members).order_by('last_name', 'first_name')
+        ]
+        return super().get_context_data(
+            **kwargs, year=year, years=years, kinds=[label for _kind, label in kinds], rows=rows,
+            totals=[sum(amounts) for amounts in zip(*(row['amounts'] for row in rows))],
+            club=sum(row['club'] for row in rows), paid=sum(row['paid'] for row in rows),
+        )

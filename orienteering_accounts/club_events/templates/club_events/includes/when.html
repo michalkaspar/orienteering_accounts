@@ -1,0 +1,1 @@
+{% load core %}{{ club_event.starts_on|format_date }}{% if club_event.ends_on %} – {{ club_event.ends_on|format_date }}{% endif %}{% if club_event.time_from %}, {{ club_event.time_from|time:"H:i" }}{% endif %}

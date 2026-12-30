@@ -1,0 +1,71 @@
+{% extends "base.html" %}{% load i18n core static %}
+
+{% block title %}{{ club_event.name }}{% endblock %}
+
+{% block main_content %}
+    <div class="page-header">
+        <h1>{{ club_event.name }}</h1>
+        <div class="page-header__actions">
+            <a class="btn btn-secondary" href="{% url 'club_events:list' %}">{% trans "Všechny akce" %}</a>
+            {% if managed %}<a class="btn btn-secondary" href="{% url 'club_events:manage' club_event.pk %}">{% trans "Správa přihlášek" %}</a>{% endif %}
+        </div>
+    </div>
+
+    <dl class="panel facts">
+        <div><dt>{% trans "Kdy" %}</dt><dd>{% include "club_events/includes/when.html" %}</dd></div>
+        <div><dt>{% trans "Kde" %}</dt><dd>{{ club_event.place|default:"-" }}</dd></div>
+        <div><dt>{% trans "Vedoucí" %}</dt><dd>{{ club_event.leader.full_name }}</dd></div>
+        <div><dt>{% trans "Přihlášky do" %}</dt><dd>{{ club_event.deadline|format_datetime }}</dd></div>
+        {% if club_event.race %}<div><dt>{% trans "ORIS" %}</dt><dd><a href="{{ club_event.race.oris_url }}">{{ club_event.race.oris_id }}</a></dd></div>{% endif %}
+    </dl>
+
+    {% if club_event.info %}<div class="event-info">{{ club_event.info|urlize|linebreaks }}</div>{% endif %}
+    {% if club_event.is_relay %}<p class="text-muted">{% trans "Do ORISu štafety zapíše vedoucí, ty se hlásíš jen tady." %}</p>{% endif %}
+    {% if club_event.is_closed %}<p class="notice"><strong>{% trans "Přihlášky už skončily." %}</strong> {% trans "Změnu domluv s vedoucím akce." %}</p>{% endif %}
+
+    <section class="panel people" aria-label="{% trans 'Tvoje přihlášky' %}">
+        {% for person in people %}
+        <div class="person" id="person-{{ person.account.pk }}">
+            <div class="person__head">
+                <div>
+                    <h2>{{ person.account.full_name }}</h2>
+                    {% if person.signup %}
+                        <p class="is-signed">{% trans "Přihlášeno" %}{% if person.signup.summary %}: {{ person.signup.summary }}{% endif %}</p>
+                        {% if person.signup.note %}<p class="text-muted">{% trans "Poznámka:" %} {{ person.signup.note }}</p>{% endif %}
+                        {% if person.signup.team_text %}<p class="is-signed"><strong>{{ person.signup.team_text }}</strong></p>{% endif %}
+                    {% else %}
+                        <p class="text-muted">{% trans "Bez přihlášky" %}</p>
+                    {% endif %}
+                </div>
+                {% if not club_event.is_closed and not person.form %}
+                <div class="person__actions">
+                    {% if person.signup %}
+                        <a class="btn btn-secondary" href="?form={{ person.account.pk }}#person-{{ person.account.pk }}">{% trans "Upravit" %}<span class="visually-hidden">: {{ person.account.full_name }}</span></a>
+                        <form method="post" action="{% url 'club_events:withdraw' club_event.pk person.account.pk %}" data-confirm="{% blocktrans with name=person.account.full_name %}Opravdu odhlásit: {{ name }}?{% endblocktrans %}">{% csrf_token %}
+                            <button type="submit" class="btn btn-secondary">{% trans "Odhlásit" %}<span class="visually-hidden">: {{ person.account.full_name }}</span></button>
+                        </form>
+                    {% else %}
+                        <a class="btn btn-success" href="?form={{ person.account.pk }}#person-{{ person.account.pk }}">{% trans "Přihlásit" %}<span class="visually-hidden">: {{ person.account.full_name }}</span></a>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+            {% if person.form %}
+            <form class="signup-form" method="post" action="{% url 'club_events:signup' club_event.pk person.account.pk %}#person-{{ person.account.pk }}">{% csrf_token %}
+                {% include "club_events/includes/signup_fields.html" with form=person.form %}
+                <button type="submit" class="btn btn-success">{% trans "Uložit přihlášku" %}</button>
+                <a class="btn btn-secondary" href="{% url 'club_events:detail' club_event.pk %}">{% trans "Zrušit" %}</a>
+            </form>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </section>
+
+    <h2>{% trans "Kdo už je přihlášený" %} ({{ club_event.people|length }})</h2>
+    <p>{% for signup in club_event.people %}{{ signup.name }}{% if signup.is_guest %} ({% trans "host" %}){% endif %}{% if not forloop.last %}, {% endif %}{% empty %}{% trans "Zatím nikdo." %}{% endfor %}</p>
+    <p class="text-muted">{% trans "Členové vidí jen jména. Odpovědi a poznámky vidí vedoucí." %}</p>
+{% endblock main_content %}
+
+{% block right-sidebar %}{% endblock %}
+
+{% block scripts %}{{ block.super }}<script src="{% static 'js/club_events.js' %}"></script>{% endblock %}

@@ -1,0 +1,51 @@
+{% extends "base.html" %}{% load i18n core %}
+
+{% block title %}{% trans "Kontakty a ubytování" %}{% endblock %}
+
+{% block main_content %}
+    <div class="page-header">
+        <h1>{% trans "Kontakty a ubytování" %}</h1>
+        <div class="page-header__actions">
+            <a class="btn btn-secondary" href="{% url 'club_events:manage' club_event.pk %}">{% trans "Zpět na přihlášky" %}</a>
+        </div>
+    </div>
+    <p>{{ club_event.name }}, {% include "club_events/includes/when.html" %}. <span class="text-muted">{% trans "Údaje členů jsou z ORISu. Vidí je jen vedoucí této akce a správci." %}</span></p>
+
+    {% if not available %}<p class="notice" role="alert"><strong>{% trans "ORIS teď neodpovídá." %}</strong> {% trans "Údaje členů proto chybí, zkus to za chvíli." %}</p>{% endif %}
+
+    {% if contacts %}
+    <div class="downloads">
+        <a class="btn btn-success" href="{% url 'club_events:contacts_file' club_event.pk %}">{% trans "Kontakty do mobilu" %}</a>
+        <a class="btn btn-secondary" href="{% url 'club_events:lodging_file' club_event.pk %}">{% trans "Seznam pro ubytování" %}</a>
+    </div>
+    <p class="text-muted">{% trans "Soubor s kontakty otevři v mobilu, čísla se uloží mezi kontakty. Seznam pro ubytování se otevře v Excelu a jsou v něm jen ti, kdo chtějí nocleh." %}</p>
+    {% if available and without_phone %}<p class="notice">{% trans "Bez telefonu v ORISu:" %} {{ without_phone|join:", " }}</p>{% endif %}
+    {% endif %}
+
+    <div class="table-responsive">
+    <table class="table table-stack">
+        <thead>
+            <tr>
+                <th scope="col">{% trans "Jméno" %}</th>
+                <th scope="col">{% trans "Telefon" %}</th>
+                <th scope="col">{% trans "Datum narození" %}</th>
+                <th scope="col">{% trans "Adresa" %}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for contact in contacts %}
+            <tr>
+                <td class="strong" data-sort="{{ contact.signup.sorting_key|join:' ' }}">{{ contact.signup.name }}</td>
+                <td>{% if contact.phone %}<a href="tel:{{ contact.phone|cut:' ' }}">{{ contact.phone }}</a>{% else %}-{% endif %}</td>
+                <td class="date">{{ contact.birthday|format_date }}</td>
+                <td>{{ contact.address|default:"-" }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" class="empty">{% trans "Zatím se nikdo nepřihlásil." %}</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+{% endblock main_content %}
+
+{% block right-sidebar %}{% endblock %}
