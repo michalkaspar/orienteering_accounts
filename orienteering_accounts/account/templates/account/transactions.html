@@ -1,9 +1,11 @@
 {% extends "base.html" %}{% load i18n forms account entry core static %}
 
 {% block navbar %}
+    {% if request.user.is_authenticated %}{{ block.super }}{% else %}
     <nav class="navbar navbar-dark skob-header">
         <span class="navbar-brand"><img src="{% static 'logo.png' %}" width="250" height="84" alt="{% trans "IS SKOB Zlín" %}"></span>
     </nav>
+    {% endif %}
 {% endblock %}
 
 {% block main_content %}

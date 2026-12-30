@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% load i18n static %}
+
+{% block title %}{{ club_event.name }}{% endblock %}
+
+{% block main_content %}
+    <h1>{% if form.instance.name %}{{ form.instance.name }}{% else %}{% trans "Host z jiného klubu" %}{% endif %}</h1>
+    <p class="text-muted">{{ club_event.name }}, {% include "club_events/includes/when.html" %}{% if form.instance.is_guest %}. {% trans "Účet v IS host nepotřebuje." %}{% endif %}</p>
+
+    <form method="post" class="edit-form">{% csrf_token %}
+        {% include "club_events/includes/signup_fields.html" %}
+        <button type="submit" class="btn btn-success">{% trans "Uložit přihlášku" %}</button>
+        <a class="btn btn-secondary" href="{% url 'club_events:manage' club_event.pk %}">{% trans "Zrušit" %}</a>
+    </form>
+{% endblock main_content %}
+
+{% block right-sidebar %}{% endblock %}
+
+{% block scripts %}{{ block.super }}<script src="{% static 'js/club_events.js' %}"></script>{% endblock %}
