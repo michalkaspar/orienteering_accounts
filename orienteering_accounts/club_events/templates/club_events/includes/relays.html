@@ -1,0 +1,61 @@
+{% load i18n %}
+<section id="relays">
+    <form method="post" action="{% url 'club_events:teams' club_event.pk %}" class="js-relays">{% csrf_token %}
+        {# Enter in a select must only save, not remove the first team #}
+        <button type="submit" class="visually-hidden" tabindex="-1" aria-hidden="true">{% trans "Uložit" %}</button>
+        <div class="page-header">
+            <h2>{% trans "Sestavit štafety" %}</h2>
+            <div class="page-header__actions">
+                <button type="submit" class="btn btn-secondary" name="action" value="add">+ {% trans "Štafeta" %}</button>
+            </div>
+        </div>
+
+        <p><strong>{% trans "Ještě nezařazení" %} ({{ unassigned|length }}):</strong>
+            {% for signup in unassigned %}{{ signup.name }}{% if not forloop.last %}, {% endif %}{% empty %}{% trans "nikdo" %}{% endfor %}</p>
+
+        <div class="relay-teams">
+            {% for team in teams %}
+            <div class="panel relay-team">
+                <div class="relay-team__head">
+                    <label>{% trans "Kategorie" %}
+                        <select class="form-select" name="category_{{ team.pk }}" id="category-{{ team.pk }}">
+                            {% for category in team.categories %}<option{% if category == team.category %} selected{% endif %}>{{ category }}</option>{% endfor %}
+                        </select>
+                    </label>
+                    <button type="submit" class="btn btn-secondary" name="action" value="remove:{{ team.pk }}" aria-label="{% trans 'Odebrat štafetu' %} {{ team.category }}">{% trans "Odebrat" %}</button>
+                </div>
+                {% for slot in team.slots %}
+                <label>{{ slot.number }}. {% trans "úsek" %}
+                    <select class="form-select" name="leg_{{ team.pk }}_{{ slot.number }}" id="leg-{{ team.pk }}-{{ slot.number }}">
+                        <option value="">{% trans "volné místo" %}</option>
+                        {% for signup in slot.choices %}<option value="{{ signup.pk }}"{% if signup == slot.runner %} selected{% endif %}>{{ signup.name }} ({{ signup.age }}){% if signup.answers.category %}, {{ signup.answers.category }}{% endif %}{% if signup.is_guest %}, {% trans "host" %}{% endif %}</option>{% endfor %}
+                    </select>
+                </label>
+                {% endfor %}
+                {% with result=team.check_result %}<p class="relay-team__check is-{{ result.state }}">{{ result.message }}</p>{% endwith %}
+            </div>
+            {% endfor %}
+        </div>
+        <noscript><button type="submit" class="btn btn-secondary">{% trans "Uložit sestavy" %}</button></noscript>
+
+        {% if teams %}
+        <div class="panel relay-publish">
+            {% if club_event.teams_published %}
+                <p>{% trans "Sestavy jsou zveřejněné, každý vidí svoji štafetu." %}</p>
+                <button type="submit" class="btn btn-secondary" name="action" value="hide">{% trans "Skrýt sestavy" %}</button>
+            {% else %}
+                <p>{% trans "Členové sestavy zatím nevidí." %}</p>
+                <button type="submit" class="btn btn-success" name="action" value="publish">{% trans "Zveřejnit sestavy" %}</button>
+            {% endif %}
+            <details>
+                <summary>{% trans "Podklad pro zápis do ORISu" %}</summary>
+                <ul>
+                    {% for team in teams %}
+                    <li><strong>{{ team.category }}:</strong> {% for slot in team.slots %}{{ slot.number }}. {% if slot.runner %}{{ slot.runner.name }} ({% if slot.runner.is_guest %}{{ slot.runner.guest_club|default:_("host") }}{% else %}{{ slot.runner.account.registration_number }}{% endif %}){% else %}{% trans "volné" %}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</li>
+                    {% endfor %}
+                </ul>
+            </details>
+        </div>
+        {% endif %}
+    </form>
+</section>

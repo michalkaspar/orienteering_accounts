@@ -1,0 +1,86 @@
+{% extends "base.html" %}{% load i18n core static %}
+
+{% block title %}{{ club_event.name }}{% endblock %}
+
+{% block main_content %}
+    <div class="page-header">
+        <h1>{{ club_event.name }}</h1>
+        <div class="page-header__actions">
+            <a class="btn btn-secondary" href="{{ club_event.get_absolute_url }}">{% trans "Jak to vidí člen" %}</a>
+            <a class="btn btn-secondary" href="{% url 'club_events:edit' club_event.pk %}">{% trans "Upravit akci" %}</a>
+            {% if not club_event.people %}
+            <form method="post" action="{% url 'club_events:delete' club_event.pk %}" data-confirm="{% trans 'Opravdu akci smazat?' %}">{% csrf_token %}<button type="submit" class="btn btn-secondary">{% trans "Smazat" %}</button></form>
+            {% endif %}
+        </div>
+    </div>
+    <p class="text-muted">{% include "club_events/includes/when.html" %}{% if club_event.place %} · {{ club_event.place }}{% endif %} · {% trans "přihlášených:" %} {{ club_event.people|length }} · {% if club_event.is_closed %}{% trans "přihlášky skončily" %}{% else %}{% trans "přihlášky do" %}{% endif %} {{ club_event.deadline|format_datetime }}</p>
+
+    <div class="totals">
+        {% for total in totals %}
+        <div class="panel">
+            <h2>{{ total.label }}</h2>
+            <dl>
+                {% for option, count in total.options %}<div><dt>{{ option }}</dt><dd>{{ count }}</dd></div>{% endfor %}
+                {% if total.unanswered %}<div><dt>{% trans "Zatím neví" %}</dt><dd>{{ total.unanswered }}</dd></div>{% endif %}
+            </dl>
+            {% if total.seats is not None %}<p class="text-muted">{% trans "Míst v autech pro další:" %} {{ total.seats }}</p>{% endif %}
+        </div>
+        {% endfor %}
+    </div>
+
+    {% if club_event.is_relay %}{% include "club_events/includes/relays.html" %}{% endif %}
+
+    <section id="people">
+        <div class="page-header">
+            <h2>{% trans "Přihlášení" %}</h2>
+            <div class="page-header__actions">
+                <a class="btn btn-secondary" href="{% url 'club_events:contacts' club_event.pk %}">{% trans "Kontakty a ubytování" %}</a>
+                <a class="btn btn-secondary" href="{% url 'club_events:add_guest' club_event.pk %}">{% trans "Přidat hosta" %}</a>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+        <table class="table table-stack">
+            <thead>
+                <tr>
+                    <th scope="col">{% trans "Jméno" %}</th>
+                    <th scope="col" class="num">{% trans "Věk" %}</th>
+                    {% for question in club_event.ordered_questions %}<th scope="col">{{ question.get_kind_display }}</th>{% endfor %}
+                    <th scope="col">{% trans "Poznámka" %}</th>
+                    <th scope="col" data-no-sort>{% trans "Upravit" %}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for signup in club_event.people %}
+                <tr>
+                    <td class="strong" data-sort="{{ signup.sorting_key|join:' ' }}">{{ signup.name }}{% if signup.is_guest %} <span class="text-muted">({% trans "host" %}{% if signup.guest_club %}, {{ signup.guest_club }}{% endif %})</span>{% endif %}</td>
+                    <td class="num">{{ signup.age }}</td>
+                    {% for answer in signup.answer_texts %}<td>{{ answer|default:"-" }}</td>{% endfor %}
+                    <td>{{ signup.note|default:"-" }}</td>
+                    <td><span class="row-actions">
+                        <a href="{% url 'club_events:edit_signup' club_event.pk signup.pk %}">{% trans "Upravit" %}<span class="visually-hidden">: {{ signup.name }}</span></a>
+                        <form method="post" action="{% url 'club_events:delete_signup' club_event.pk signup.pk %}" data-confirm="{% blocktrans with name=signup.name %}Opravdu odhlásit: {{ name }}?{% endblocktrans %}">{% csrf_token %}<button type="submit" class="btn-link">{% trans "Odhlásit" %}<span class="visually-hidden">: {{ signup.name }}</span></button></form>
+                    </span></td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="{{ club_event.ordered_questions|length|add:4 }}" class="empty">{% trans "Zatím se nikdo nepřihlásil." %}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        </div>
+
+        <form method="get" action="{% url 'club_events:add_member' club_event.pk %}" class="panel add-member">
+            <label for="add-member">{% trans "Přihlásit někoho za něj" %}</label>
+            <select class="form-select" name="account" id="add-member" required>
+                <option value="">{% trans "Vyber člena…" %}</option>
+                {% for account in others %}<option value="{{ account.pk }}">{{ account.full_name_inv }} ({{ account.registration_number }})</option>{% endfor %}
+            </select>
+            <button type="submit" class="btn btn-secondary">{% trans "Pokračovat" %}</button>
+            <p class="text-muted">{% trans "Funguje i po termínu, třeba když se někdo ozve telefonem." %}</p>
+        </form>
+    </section>
+{% endblock main_content %}
+
+{% block right-sidebar %}{% endblock %}
+
+{% block scripts %}{{ block.super }}<script src="{% static 'js/club_events.js' %}"></script>{% endblock %}

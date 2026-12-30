@@ -44,6 +44,7 @@ urlpatterns = [
     path('accounts/', include('orienteering_accounts.account.urls')),
     path('o/', include((oidc_urlpatterns, 'oauth2_provider'), namespace='oauth2_provider')),
     path('events/', include('orienteering_accounts.event.urls')),
+    path('club-events/', include('orienteering_accounts.club_events.urls')),
     path('sprint-relays/', include('orienteering_accounts.sprint_relays.urls'))
 ]
 

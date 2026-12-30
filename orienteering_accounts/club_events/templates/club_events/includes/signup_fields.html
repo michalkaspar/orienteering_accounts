@@ -1,0 +1,3 @@
+{% load i18n forms %}
+{% for error in form.non_field_errors %}<p class="c-field__message" role="alert"><strong>{{ error }}</strong></p>{% endfor %}
+{% for field in form %}{% form_field field %}{% endfor %}

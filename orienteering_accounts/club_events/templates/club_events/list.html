@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% load i18n %}
+
+{% block title %}{% trans "Akce a přihlášky" %}{% endblock %}
+
+{% block main_content %}
+    <div class="page-header">
+        <h1>{% trans "Akce a přihlášky" %}</h1>
+        {% if can_create %}
+        <div class="page-header__actions">
+            <a class="btn btn-success" href="{% url 'club_events:create' %}">{% trans "Vypsat akci" %}</a>
+        </div>
+        {% endif %}
+    </div>
+
+    {% if upcoming %}
+        {% include "club_events/includes/event_cards.html" with events=upcoming %}
+    {% else %}
+        <p class="panel">{% trans "Teď není vypsaná žádná akce." %}</p>
+    {% endif %}
+
+    {% if past %}
+        <details class="past-events">
+            <summary>{% trans "Proběhlé akce" %} ({{ past|length }})</summary>
+            {% include "club_events/includes/event_cards.html" with events=past %}
+        </details>
+    {% endif %}
+{% endblock main_content %}

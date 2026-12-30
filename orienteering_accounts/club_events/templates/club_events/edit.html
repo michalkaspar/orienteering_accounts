@@ -1,0 +1,56 @@
+{% extends "base.html" %}{% load i18n forms static %}
+
+{% block title %}{% if object %}{% trans "Upravit akci" %}{% else %}{% trans "Vypsat akci" %}{% endif %}{% endblock %}
+
+{% block main_content %}
+    <h1>{% if object %}{% trans "Upravit akci" %}{% else %}{% trans "Vypsat akci" %}{% endif %}</h1>
+
+    <form method="post" class="club-event-form" data-kind="{{ form.event_kind }}">{% csrf_token %}
+        {{ form.defaults|json_script:"question-defaults" }}
+        {% if form.errors %}<p class="notice" role="alert"><strong>{% trans "Něco ještě chybí, podívej se na červené řádky." %}</strong></p>{% endif %}
+
+        {% if form.kind_choices %}
+        <fieldset class="event-kinds">
+            <legend class="form-label">{% trans "Druh akce" %}</legend>
+            {% for radio in form.kind_choices %}<label class="event-kind">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>{% endfor %}
+        </fieldset>
+        {% endif %}
+
+        <div class="club-event-form__columns">
+            <div class="panel">
+                <div data-for="relay">
+                    {% form_field form.race %}
+                    {% if not form.fields.race.queryset.exists %}<p class="text-muted">{% trans "V IS teď není žádný budoucí závod štafet. Závody se z ORISu načítají 210 dní dopředu." %}</p>{% endif %}
+                    {% form_field form.legs %}
+                </div>
+                <div data-for="own">
+                    {% form_field form.own_name %}
+                    <div class="field-row">{% form_field form.date_from %}{% form_field form.date_to %}{% form_field form.time_from %}</div>
+                    {% form_field form.own_place %}
+                </div>
+                {% form_field form.info %}
+                <div class="field-row">{% form_field form.deadline %}{% form_field form.leader %}</div>
+
+                <h2>{% trans "Na co se zeptat" %}</h2>
+                {% for question in form.questions %}
+                <div class="question" data-question="{{ question.kind }}">
+                    <label class="question__ask">{{ question.ask }} {{ question.ask.label }}</label>
+                    <div class="question__options">{% form_field question.options %}</div>
+                </div>
+                {% endfor %}
+            </div>
+
+            <aside class="panel event-preview">
+                <h2>{% trans "Člen uvidí" %}</h2>
+                <div class="js-preview"></div>
+                <p><strong>{% trans "Poznámka" %}</strong><br><span class="text-muted">{% trans "volný text, vždy" %}</span></p>
+                <button type="submit" class="btn btn-success">{% if object %}{% trans "Uložit" %}{% else %}{% trans "Vypsat akci" %}{% endif %}</button>
+                <a class="btn btn-secondary" href="{% if object %}{% url 'club_events:manage' object.pk %}{% else %}{% url 'club_events:list' %}{% endif %}">{% trans "Zpět" %}</a>
+            </aside>
+        </div>
+    </form>
+{% endblock main_content %}
+
+{% block right-sidebar %}{% endblock %}
+
+{% block scripts %}{{ block.super }}<script src="{% static 'js/club_events.js' %}"></script>{% endblock %}
