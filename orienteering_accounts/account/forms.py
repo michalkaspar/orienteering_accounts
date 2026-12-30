@@ -19,6 +19,11 @@ logger = logging.getLogger(__name__)
 
 
 class LoginForm(AuthenticationForm):
+    error_messages = {
+        **AuthenticationForm.error_messages,
+        'too_many_attempts': _('Příliš mnoho špatných pokusů. Zkus to za %(minutes)s minut, nebo si nech poslat odkaz pro nové heslo.'),
+    }
+
     def __init__(self, request=None, *args, **kwargs):
         super(LoginForm, self).__init__(request=request, *args, **kwargs)
         self.fields['username'].widget.attrs.update({
@@ -29,6 +34,40 @@ class LoginForm(AuthenticationForm):
             'class': 'form-control',
             'placeholder': _('Heslo')
         })
+
+    def clean(self):
+        # Registration numbers are public, so the guesses are counted for each of them
+        key = f'login-failed:{self.cleaned_data.get("username", "").strip().upper()}'
+        try:
+            failed = cache.get(key) or 0
+        except Exception:
+            # Without the cache the login goes on, only the guesses are not counted
+            logger.exception('Reading the counter of failed logins failed.')
+            failed = 0
+        if failed >= settings.LOGIN_MAX_FAILED_ATTEMPTS:
+            raise forms.ValidationError(
+                self.error_messages['too_many_attempts'], code='too_many_attempts',
+                params={'minutes': settings.LOGIN_FAILED_ATTEMPTS_SECONDS // 60},
+            )
+        try:
+            cleaned_data = super().clean()
+        except forms.ValidationError:
+            self._count_attempt(key)
+            raise
+        try:
+            cache.delete(key)
+        except Exception:
+            logger.exception('Resetting the counter of failed logins failed.')
+        return cleaned_data
+
+    @staticmethod
+    def _count_attempt(key):
+        try:
+            # cache.add sets the TTL once, incr keeps it, so the counter expires
+            cache.add(key, 0, settings.LOGIN_FAILED_ATTEMPTS_SECONDS)
+            cache.incr(key)
+        except Exception:
+            logger.exception('Counting a failed login failed.')
 
 
 def _give_back(keys):
