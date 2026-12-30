@@ -4,6 +4,11 @@ The IS is an OpenID Connect provider (library `django-oauth-toolkit==2.4.0`,
 mounted under `/o/`). The club WordPress site logs members in through it with
 the "OpenID Connect Generic" plugin. Only the authorization code flow is used.
 
+Only the endpoints the plugin needs are mounted: authorize, token, userinfo,
+the JWKS document and the discovery document (see `orienteering_accounts/urls.py`).
+Token revocation (`/o/revoke_token/`), introspection (`/o/introspect/`) and
+logout (`/o/logout/`) are not mounted and return 404.
+
 ## 1. Environment variables
 
 All three are read in `orienteering_accounts/settings/base.py`.
@@ -18,6 +23,14 @@ All three default to an empty string. Set every one of them before use.
 With an empty `PROJECT_OIDC_EMAIL_DOMAIN` the IS raises `ImproperlyConfigured`
 when it builds the claims, so logins through WordPress fail instead of sending
 addresses ending in `@`.
+
+When one of the three is empty, Django's system check reports a warning that
+names the variable: `account.W001` (`PROJECT_OIDC_RSA_PRIVATE_KEY`),
+`account.W002` (`PROJECT_OIDC_ISS_ENDPOINT`) and `account.W003`
+(`PROJECT_OIDC_EMAIL_DOMAIN`). They are warnings only and do not stop the
+application. They show in `python manage.py check` and in commands that run
+the checks, such as `migrate` and `runserver`. They are silenced for
+`manage.py test`.
 
 ### Generating the key
 
@@ -58,7 +71,8 @@ cannot receive mail. See "Operating notes".
 3. Apply the migrations: `python manage.py migrate` (creates the OAuth tables).
 4. Restart the application.
 
-Check that `https://<is-host>/o/.well-known/openid-configuration` returns a
+Run `python manage.py check` and make sure it prints no `account.W00x`
+warning. Then check that `https://<is-host>/o/.well-known/openid-configuration` returns a
 JSON document and that its `issuer` is the value of `PROJECT_OIDC_ISS_ENDPOINT`.
 
 ### Key rotation
@@ -167,7 +181,8 @@ e-mail address of the member is never sent. `email_verified` is not sent.
 - Roles are read at login. A role change in the IS applies in WordPress at the
   member's next login.
 - Only active accounts can log in. Deactivating an account blocks the next
-  login and refresh of tokens. A WordPress session that is already open runs
+  login, the refresh of tokens and the use of its existing access token on
+  the userinfo endpoint (401). A WordPress session that is already open runs
   until it expires.
 - Members set their own password by e-mail at `https://<is-host>/password/`,
   using their registration number. The link goes to the e-mail addresses on the
@@ -180,19 +195,26 @@ e-mail address of the member is never sent. `email_verified` is not sent.
   (`REFRESH_TOKEN_EXPIRE_SECONDS`). Each refresh issues a new refresh token, so
   a member who keeps using WordPress stays signed in. A member who is away for
   more than 30 days has to sign in again.
-- When a member sets a password through the e-mail link, all OAuth tokens of
-  that account are deleted. The member is signed out of WordPress at the next
-  token refresh, not immediately.
+- When a password is set, whether by the member through the e-mail link or by an
+  administrator in the IS, all OAuth tokens of that account (access, refresh
+  and ID tokens) and its unexchanged authorization codes are deleted. The member
+  is signed out of WordPress at the next token refresh, not immediately.
+  Tokens of other accounts, including the administrator's, are not touched.
 - Old tokens stay in the database until they are purged. Schedule
   `python manage.py cleartokens` to run daily (cron or the platform scheduler).
   It only removes old rows. It is housekeeping and does not enforce expiry.
 - Password link limits, per registration number and overall. Beyond a limit
   the IS sends nothing and gives the same response as for any request. A
   request refused by one limit does not count against the others: only links
-  that are sent count against the daily and the overall limit.
+  that are sent count against the daily and the overall limit. A send that
+  fails (for example the mail server is down) is not counted either, so the
+  member can try again.
 
-  | Limit | Setting | Value |
+  The limits are read from environment variables. Without them the defaults
+  below apply.
+
+  | Limit | Environment variable | Default |
   | --- | --- | --- |
-  | Per registration number, per hour | `PASSWORD_LINK_MAX_PER_HOUR` | 3 |
-  | Per registration number, per 24 hours | `PASSWORD_LINK_MAX_PER_DAY` | 6 |
-  | All numbers together, per hour | `PASSWORD_LINK_GLOBAL_MAX_PER_HOUR` | 100 |
+  | Per registration number, per hour | `PROJECT_PASSWORD_LINK_MAX_PER_HOUR` | 3 |
+  | Per registration number, per 24 hours | `PROJECT_PASSWORD_LINK_MAX_PER_DAY` | 6 |
+  | All numbers together, per hour | `PROJECT_PASSWORD_LINK_GLOBAL_MAX_PER_HOUR` | 100 |
