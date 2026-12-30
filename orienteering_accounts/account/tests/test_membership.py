@@ -286,11 +286,15 @@ class MembershipEmailsTestCase(TestCase):
         make_account('7502', 75, is_inactive_member=True)
         self._run('2027-01-04')
         body = {message.to[0]: message.body for message in mail.outbox}
-        for text in ('ročníky 2009–2019', 'ročník 2020 a mladší', '15.02.2027', '28.02.2027', 'Částka: 5500', '20270801', '2750'):
+        for text in ('ročníky 2009–2019', '15. 2. 2027', '1. 3. 2027', 'Částka: 5500', '20270801', '2750'):
             self.assertIn(text, body['0801@example.com'])
         self.assertIn('Částka: 3000', body['7501@example.com'])
         self.assertIn('Částka: 1500', body['7502@example.com'])
-        self.assertIn('Částka: 500 Kč', body['2001@example.com'])
+        self.assertIn('za 1500 Kč', body['7501@example.com'])
+        self.assertIn('neaktivního člena', body['7502@example.com'])
+        for text in ('Částka: 500 Kč', 'ročník 2020 a mladší', 'stojí 250 Kč'):
+            self.assertIn(text, body['2001@example.com'])
+        self.assertIn('LOB nebo Trail-O: 250 Kč', body['0801@example.com'])
         self.assertIn('nadvakrát', body['0801@example.com'])
         self.assertNotIn('nadvakrát', body['2001@example.com'])
         self.assertIn('platí celé samy', body['2001@example.com'])
@@ -322,7 +326,7 @@ class SeasonViewsTestCase(TestCase):
 
     def test_admin_sees_the_pages(self):
         self._login('view_payment_period', 'edit_payment_period')
-        for url, text in zip(self.urls, ('5500', 'emails_enabled', '2027-02-15', 'Částka: 500 Kč', '5500 Kč', '3000 Kč', '1500 Kč')):
+        for url, text in zip(self.urls, ('5500', 'emails_enabled', '2027-02-15', '500&nbsp;Kč', '5500&nbsp;Kč', '3000&nbsp;Kč', '1500&nbsp;Kč')):
             with self.subTest(url=url):
                 self.assertContains(self.client.get(url), text)
 

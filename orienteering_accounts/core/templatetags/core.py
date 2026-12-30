@@ -32,3 +32,9 @@ def format_date(value):
         return date.strftime(value, settings.TEMPLATE_DATE_FORMAT)
 
     return value
+
+
+@register.simple_tag
+def project_url(path):
+    """Address for e-mails, where a relative one does not work."""
+    return f'https://{settings.PROJECT_DOMAIN}{path}'

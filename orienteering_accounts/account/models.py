@@ -770,7 +770,8 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
             "fee": self.get_membership_fee(season.year),
             "variable_symbol": self.get_membership_variable_symbol(season.year),
             "qr_url": self.get_membership_qr_url(season.year, self.get_membership_fee(season.year)),
-            "rights_until": end_of_february(season.year),
+            "age": self.get_age_in(season.year),
+            "rights_from": end_of_february(season.year) + timedelta(days=1),
             "club_bank_account_number": f"{settings.CLUB_BANK_ACCOUNT_NUMBER}/{settings.CLUB_BANK_CODE}",
         }
         return render_to_string("emails/account_payment_info.html", context)

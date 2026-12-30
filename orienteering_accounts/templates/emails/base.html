@@ -1,16 +1,44 @@
-{% load i18n core %}
-<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
-<html xmlns="http://www.w3.org/1999/xhtml">
-
+{% load core static %}<!DOCTYPE html>
+<html lang="cs">
+{# Layout and colours are inline, some mail programs drop the style element. Without it only spacing and sizes are lost. #}
 <head>
-    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <meta name="viewport" content="width=device-width">
-    <title>{% block head-title %}{{ subject }}{% endblock head-title %}</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <meta name="supported-color-schemes" content="light">
+    <title>{% block head-title %}{{ subject|default:"SKOB Zlín" }}{% endblock head-title %}</title>
+    <style>
+        h1 { margin: 0 0 16px; font-size: 24px; line-height: 30px; color: #233a6b; }
+        h2 { margin: 26px 0 8px; font-size: 18px; line-height: 24px; color: #233a6b; }
+        p { margin: 0 0 16px; }
+        ul { margin: 0 0 16px; padding: 0 0 0 22px; }
+        a { color: #233a6b; }
+        .table { width: 100%; border-collapse: collapse; margin: 0 0 16px; font-size: 15px; line-height: 21px; }
+        .table th { padding: 8px 10px 8px 0; border-bottom: 2px solid #233a6b; color: #5b657f; font-size: 13px; text-align: left; vertical-align: bottom; }
+        .table td { padding: 8px 10px 8px 0; border-bottom: 1px solid #e1e5ee; text-align: left; vertical-align: top; }
+        @media (max-width: 480px) { .content { padding: 22px 18px 24px !important; } }
+    </style>
 </head>
-
-<body>
+<body style="margin:0;padding:0;background-color:#f4f5f7;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f4f5f7;">
+<tr><td align="center" style="padding:20px 10px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background-color:#ffffff;">
+<tr>
+<td width="190" bgcolor="#ffffff" style="width:190px;padding:14px 0 12px 24px;border-bottom:4px solid #efc14e;font-family:Archivo,Arial,Helvetica,sans-serif;font-size:20px;font-weight:bold;color:#233a6b;"><img src="{% static "logo.png" as logo %}{% project_url logo %}" alt="SKOB Zlín" width="150" height="50" style="display:block;border:0;"></td>
+<td bgcolor="#233a6b" style="background-color:#233a6b;border-bottom:4px solid #efc14e;font-size:0;line-height:0;">&nbsp;</td>
+</tr>
+<tr><td colspan="2" class="content" style="padding:28px 28px 30px;font-family:Archivo,Arial,Helvetica,sans-serif;font-size:16px;line-height:25px;color:#2b3550;">
 {% block body %}
 
 {% endblock body %}
+</td></tr>
+</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;">
+<tr><td align="center" style="padding:16px 28px;font-family:Archivo,Arial,Helvetica,sans-serif;font-size:13px;line-height:20px;color:#5b657f;">
+Tenhle e-mail poslal informační systém klubu SKOB Zlín.
+</td></tr>
+</table>
+</td></tr>
+</table>
 </body>
 </html>

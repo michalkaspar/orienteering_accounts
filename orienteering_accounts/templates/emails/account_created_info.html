@@ -1,12 +1,10 @@
 {% extends "emails/base.html" %}
-{% load i18n event %}
+{% load core %}
 
 {% block body %}
-    {% trans "Ahoj," %}<br>
-    <br>
-    {% trans "Do IS byl z ORIS naimportován nový člen " %}{{ account.full_name }} {{ account.registration_number }}.
-    <br>
-    <br>
-    {% trans "Odkaz do IS: " %}<a href="https://is.skob-zlin.cz{% url "accounts:detail" account.pk %}">{{ account.full_name }}</a>
-
+<h1>Nový člen v ISu</h1>
+<p>Ahoj,</p>
+<p>z ORISu přibyl do ISu nový člen <strong>{{ account.full_name }}</strong> ({{ account.registration_number }}).</p>
+{% url "accounts:detail" account.pk as path %}{% project_url path as link %}
+{% include "emails/includes/button.html" with url=link label="Otevřít účet člena" %}
 {% endblock %}

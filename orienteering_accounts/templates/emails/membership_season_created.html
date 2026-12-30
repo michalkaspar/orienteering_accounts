@@ -1,13 +1,11 @@
 {% extends "emails/base.html" %}
-{% load i18n %}
+{% load core %}
 
 {% block body %}
-    Ahoj,<br>
-    <br>
-    IS připravil příspěvky na rok {{ season.year }}. Částky jsou zatím opsané z minulého roku.<br>
-    <br>
-    Zkontrolujte prosím částky, věkovou hranici a termín, podívejte se na náhled e-mailu a pak zapněte automatické odesílání:<br>
-    <a href="https://{{ domain }}{% url "accounts:season:edit" season.pk %}">Příspěvky {{ season.year }}</a><br>
-    <br>
-    Dokud to neuděláte, výzvy k platbě se nepošlou.
+<h1>Příspěvky na rok {{ season.year }}</h1>
+<p>Ahoj,</p>
+<p>IS připravil příspěvky na rok {{ season.year }}. Částky jsou zatím opsané z minulého roku.</p>
+<p>Zkontrolujte prosím částky, věkovou hranici a termín, podívejte se na náhled e-mailu a pak zapněte automatické odesílání. Dokud to neuděláte, výzvy k platbě se nepošlou.</p>
+{% url "accounts:season:edit" season.pk as path %}{% project_url path as link %}
+{% include "emails/includes/button.html" with url=link label="Zkontrolovat příspěvky" %}
 {% endblock %}

@@ -1,35 +1,10 @@
 {% extends "emails/base.html" %}
-{% load i18n event %}
 
 {% block body %}
-    {% trans "Ahoj," %}<br>
-    <br>
-    {% trans "Prosíme o platbu oddílových příspěvků pro zbytek sezony za závodníka " %}{{ account.full_name }} {{ account.registration_number }}.
-    <br>
-    <br>
-    <b>{% trans "Příspěvky můžeš zaplatit pomocí následujících platebních údajů:" %}</b>
-    <br>
-    <br>
-    {% trans "Číslo účtu: " %}{{ club_bank_account_number }}
-    <br>
-    {% trans "Částka: " %}{{ account.rest_club_membership_payment_amount }} {% trans "Kč" %}
-    <br>
-    {% trans "Zpráva pro příjemce: " %}{{ account.club_membership_payment_message }}
-    <br>
-    {% trans "Variabilní symbol: " %}{{ account.club_membership_variable_symbol }}
-    <br>
-    {% trans "QR kód: " %}
-    <br>
-    <img alt="QR platba" src="{{ account.rest_club_membership_payment_qr_url }}"/>
-    <br>
-    <br>
-    <br>
-    {% trans "Dokud nezaevidujeme tvoji platbu, nebude ti umožněno se v ORISu přihlašovat na závody." %}
-    <br>
-    <br>
-    {% trans "Děkujeme za platbu." %}
-    <br>
-    <br>
-    {% trans "Za SKOB Zlín, Michal Kašpar, administrátor IS." %}
-
+<h1>Oddílové příspěvky: druhé pololetí</h1>
+<p>Ahoj,</p>
+<p>první půlku příspěvků máme, díky! Teď prosíme o tu druhou, za zbytek sezony.</p>
+{% include "emails/includes/payment_box.html" with amount=account.rest_club_membership_payment_amount variable_symbol=account.club_membership_variable_symbol message=account.club_membership_payment_message qr_url=account.rest_club_membership_payment_qr_url %}
+<p>Pokud platba nedorazí do 31. 7., nebudeš se moct v ORISu přihlašovat na závody.</p>
+{% include "emails/includes/signature.html" with greeting="Díky za platbu a ať to běhá!" %}
 {% endblock %}

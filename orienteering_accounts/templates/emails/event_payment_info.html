@@ -1,31 +1,23 @@
 {% extends "emails/base.html" %}
-{% load i18n event %}
+{% load event core %}
 
 {% block body %}
-    {% trans "Prosím zaplaťte částku" %} {{ event_balance.to_be_paid }} {{ event_balance.currency }}<br>
-    <br>
-    {% trans "na účet" %} {{ event.entry_bank_account }}
-    <br>
-    {% trans "VS:" %} {{ event_balance.payment_vs }}
-    <br>
-    {% trans "ORIS:" %} <a href="https://oris.orientacnisporty.cz/Zavod?id={{ event.oris_id }}">{% trans "odkaz" %}</a>
-    <br>
-    {% trans "Přehled vkladů:" %} <a href="https://oris.orientacnisporty.cz/PrehledVkladu?id={{ event.oris_id }}#{{ club_id }}">{% trans "odkaz" %}</a>
-    {% get_bulletin_url event as bulletin_url %}
-    {% if bulletin_url %}
-        <br>
-        {% trans "Rozpis" %} <a href="{{ bulletin_url }}">{% trans "odkaz" %}</a>
-    {% endif %}
-    <br>
-    {% trans "Přihlášky:" %} <a href="https://oris.orientacnisporty.cz/PrehledPrihlasenych?id={{ event.oris_id }}&club={{ club_id }}">{% trans "odkaz" %}</a>
-    <br>
-    {% trans "Přihlášky v IS:" %} <a href="https://is.skob-zlin.cz{% url "events:entries" event.id %}">{% trans "odkaz" %}</a>
-    <br>
-    {% trans "Místo konání:" %} {{ event.venue }}
-    <br>
-    {% trans "Region:" %} {{ event.region }}
-    <br>
-    {% trans "Pořadatel:" %} {{ event.organizer_1.name  }}
-    <br>
-
+<h1>Platba za závod</h1>
+<p>Prosím zaplaťte vklady na <strong>{{ event.name }} ({{ event.date|date:"j. n. Y" }})</strong>.</p>
+<table class="table">
+<tr><td>Částka: </td><td><strong>{{ event_balance.to_be_paid }} {{ event_balance.currency }}</strong></td></tr>
+<tr><td>Číslo účtu: </td><td><strong>{{ event.entry_bank_account }}</strong></td></tr>
+<tr><td>Variabilní symbol: </td><td><strong>{{ event_balance.payment_vs }}</strong></td></tr>
+<tr><td>Místo konání: </td><td>{{ event.venue }}</td></tr>
+<tr><td>Region: </td><td>{{ event.region }}</td></tr>
+<tr><td>Pořadatel: </td><td>{{ event.organizer_1.name }}</td></tr>
+</table>
+{% get_bulletin_url event as bulletin_url %}{% url "events:entries" event.id as path %}{% project_url path as entries_link %}
+<ul>
+<li><a href="https://oris.orientacnisporty.cz/Zavod?id={{ event.oris_id }}">Závod v ORISu</a></li>
+{% if bulletin_url %}<li><a href="{{ bulletin_url }}">Rozpis</a></li>
+{% endif %}<li><a href="https://oris.orientacnisporty.cz/PrehledVkladu?id={{ event.oris_id }}#{{ club_id }}">Přehled vkladů</a></li>
+<li><a href="https://oris.orientacnisporty.cz/PrehledPrihlasenych?id={{ event.oris_id }}&amp;club={{ club_id }}">Přihlášky v ORISu</a></li>
+<li><a href="{{ entries_link }}">Přihlášky v ISu</a></li>
+</ul>
 {% endblock %}
