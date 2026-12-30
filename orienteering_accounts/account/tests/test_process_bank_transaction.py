@@ -626,6 +626,18 @@ class ProcessBankTransactionTestCase(TestCase):
             {'TX_BATCH_1', 'TX_BATCH_2'}
         )
 
+    def test_payer_is_not_written_to_the_logs(self):
+        bank_transactions = [self._create_bank_transaction_schema(
+            entry_reference='TX_LOG', sender_name='Jana Zkušební', receiver_note='Příspěvky syn')]
+        for error in (None, ValueError):
+            with self.subTest(error=error), self.assertLogs('orienteering_accounts', 'DEBUG') as logs, \
+                    patch.object(Account, 'process_bank_transaction', side_effect=error):
+                process_bank_transactions_batch(bank_transactions, self.payment_period)
+            written = ' '.join(str(vars(record)) for record in logs.records)
+            self.assertIn('TX_LOG', written)
+            for secret in ('Zkušební', '123456789', 'syn'):
+                self.assertNotIn(secret, written)
+
 
 class VerifyBankTransactionsCommandTestCase(TestCase):
     """Test suite for verify_bank_transactions management command"""
