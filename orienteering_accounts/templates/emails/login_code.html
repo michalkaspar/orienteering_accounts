@@ -1,0 +1,15 @@
+{% extends "emails/base.html" %}
+{% load i18n %}
+
+{% block body %}
+    {% trans "Ahoj," %}<br>
+    <br>
+    {% trans "do IS se přihlašuje člen" %} {{ account.full_name }} {{ account.registration_number }}. {% trans "Tvůj kód:" %}<br>
+    <br>
+    <strong>{{ code }}</strong><br>
+    <br>
+    {% blocktrans %}Kód platí {{ valid_minutes }} minut a jde použít jen jednou.{% endblocktrans %}<br>
+    <br>
+    {% trans "Pokud se právě nepřihlašuješ, někdo zná tvoje heslo. Kód nikomu nedávej a" %} <a href="{{ password_url }}">{% trans "změň si heslo" %}</a>.
+
+{% endblock %}

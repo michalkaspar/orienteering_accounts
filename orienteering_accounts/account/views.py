@@ -6,6 +6,8 @@ import jwt
 
 from django import forms
 from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth import login
 from django.contrib.messages.views import SuccessMessageMixin
 from django.contrib.auth.forms import PasswordChangeForm, SetPasswordForm
 from django.contrib.auth.mixins import LoginRequiredMixin
@@ -14,7 +16,7 @@ from django.core.files.base import ContentFile
 from django.db import transaction
 from django.db.models import Q
 from django.http import HttpResponseRedirect, HttpResponse, Http404
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, redirect, resolve_url
 from django.urls import reverse, reverse_lazy
 from django.utils.decorators import method_decorator
 from django.views.generic.edit import FormView
@@ -38,7 +40,8 @@ from orienteering_accounts.account.models import Role, password_link_valid_for
 from django.contrib.auth.views import LoginView, PasswordChangeView, PasswordResetView, PasswordResetDoneView, \
     PasswordResetConfirmView
 
-from orienteering_accounts.account.forms import LoginForm, PasswordLinkRequestForm
+from orienteering_accounts.account import login_code
+from orienteering_accounts.account.forms import LoginForm, LoginCodeForm, PasswordLinkRequestForm
 from orienteering_accounts.account.tokens import password_link_token_generator
 from orienteering_accounts.core.mixins import PermissionsRequiredMixin, has_any_permission
 from orienteering_accounts.core.models import ChangeLog
@@ -110,6 +113,46 @@ class MembershipSeasonPreviewView(LoginRequiredMixin, PermissionsRequiredMixin, 
         return HttpResponse(account.render_payment_info_email(season))
 
 
+LOGIN_CODE_PENDING = 'login_code_pending'
+
+
+def default_login_url(account) -> str:
+    if not has_any_permission(account, perms.account_view_perms):
+        return reverse('accounts:transactions', args=[account.key])
+    return resolve_url(settings.LOGIN_REDIRECT_URL)
+
+
+def send_new_login_code(account):
+    """Issue and e-mail a login code. Returns None on success, otherwise the message to show.
+    Never raises: a cache or send failure must end the login, not log anyone in."""
+    try:
+        code = login_code.issue_code(account.pk)
+    except login_code.TooManyCodes:
+        return _('Příliš mnoho kódů za poslední hodinu. Zkus to později.')
+    except Exception:
+        logger.exception('Issuing a login code for %s failed.', account.registration_number)
+        _discard_login_code(account)
+        return _('Kód se nepodařilo odeslat. Zkus to za chvíli znovu.')
+    try:
+        account.send_login_code_email(code)
+    except Exception:
+        logger.exception('Sending the login code e-mail to %s failed.', account.registration_number)
+        _discard_login_code(account)
+        return _('Kód se nepodařilo odeslat. Zkus to za chvíli znovu.')
+    return None
+
+
+def _discard_login_code(account):
+    try:
+        login_code.discard_code(account.pk)
+    except Exception:
+        logger.exception('Discarding the login code of %s failed.', account.registration_number)
+
+
+def requires_login_code(account) -> bool:
+    return account.role is not None and account.role.requires_email_2fa
+
+
 class AccountLoginView(LoginView):
     form_class = LoginForm
     redirect_authenticated_user = True
@@ -117,10 +160,85 @@ class AccountLoginView(LoginView):
     def get_success_url(self) -> str:
         if self.get_redirect_url():
             return super().get_success_url()
-        user = self.request.user
-        if not has_any_permission(user, perms.account_view_perms):
-            return reverse('accounts:transactions', args=[user.key])
-        return super().get_success_url()
+        return default_login_url(self.request.user)
+
+    def form_valid(self, form):
+        # A new password check replaces any login that waited for a code.
+        self.request.session.pop(LOGIN_CODE_PENDING, None)
+        account = form.get_user()
+        if not requires_login_code(account):
+            return super().form_valid(form)
+        # From here on login() must not be called: the account is authenticated only after the code.
+        if not account.email:
+            form.add_error(None, _('K tvé roli je povinný kód z e-mailu, ale v ISu nemáš uložený e-mail. '
+                                   'Ozvi se správci klubu.'))
+            return self.form_invalid(form)
+        error = send_new_login_code(account)
+        if error:
+            form.add_error(None, error)
+            return self.form_invalid(form)
+        self.request.session[LOGIN_CODE_PENDING] = {
+            'account_pk': account.pk,
+            'backend': account.backend,
+            'next': self.get_redirect_url(),
+        }
+        return redirect('login_code')
+
+
+class LoginCodeView(FormView):
+    template_name = 'registration/login_code.html'
+    form_class = LoginCodeForm
+
+    def dispatch(self, request, *args, **kwargs):
+        pending = request.session.get(LOGIN_CODE_PENDING)
+        account = None
+        if pending:
+            account = Account.objects.select_related('role').filter(pk=pending['account_pk']).first()
+        if account is None or not account.email or not requires_login_code(account):
+            request.session.pop(LOGIN_CODE_PENDING, None)
+            messages.error(request, _('Kód už neplatí. Přihlas se znovu.'))
+            return redirect('login')
+        self.pending = pending
+        self.account = account
+        return super().dispatch(request, *args, **kwargs)
+
+    def post(self, request, *args, **kwargs):
+        if 'resend' in request.POST:
+            error = send_new_login_code(self.account)
+            if error:
+                messages.error(request, error)
+            else:
+                messages.success(request, _('Poslali jsme ti nový kód.'))
+            return redirect('login_code')
+        return super().post(request, *args, **kwargs)
+
+    def form_valid(self, form):
+        try:
+            result = login_code.check_code(self.account.pk, form.cleaned_data['code'])
+            if result == login_code.CodeResult.WRONG:
+                left = login_code.attempts_left(self.account.pk)
+        except Exception:
+            logger.exception('Checking the login code of %s failed.', self.account.registration_number)
+            form.add_error(None, _('Ověření se teď nepovedlo. Zkus to za chvíli znovu.'))
+            return self.form_invalid(form)
+        if result == login_code.CodeResult.OK:
+            self.request.session.pop(LOGIN_CODE_PENDING, None)
+            login(self.request, self.account, backend=self.pending['backend'])
+            return redirect(self.pending['next'] or default_login_url(self.account))
+        if result == login_code.CodeResult.WRONG:
+            form.add_error('code', gettext('Kód nesedí. Zbývá pokusů: %(left)s.') % {'left': left})
+            return self.form_invalid(form)
+        self.request.session.pop(LOGIN_CODE_PENDING, None)
+        messages.error(self.request, _('Kód už neplatí. Přihlas se znovu.'))
+        return redirect('login')
+
+    def get_context_data(self, **kwargs):
+        context_data = super().get_context_data(**kwargs)
+        context_data.update(
+            masked_email=login_code.mask_email(self.account.email),
+            valid_minutes=settings.LOGIN_CODE_VALID_SECONDS // 60,
+        )
+        return context_data
 
 
 class PasswordLinkRequestView(PasswordResetView):

@@ -927,6 +927,25 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
             html_content=html_content,
         )
 
+    def send_login_code_email(self, code: str) -> None:
+        path = reverse("password_reset")
+        password_url = f"https://{settings.PROJECT_DOMAIN}{path}" if settings.PROJECT_DOMAIN else path
+        context = {
+            "account": self,
+            "code": code,
+            "valid_minutes": settings.LOGIN_CODE_VALID_SECONDS // 60,
+            "password_url": password_url,
+        }
+
+        html_content = render_to_string("emails/login_code.html", context)
+
+        # Only the login address, never email2 or the skip list: the code is for whoever holds the password.
+        email_utils.send_email(
+            recipient_list=[self.email],
+            subject=f"Kód pro přihlášení do IS - {self.full_name} {self.registration_number}",
+            html_content=html_content,
+        )
+
     def get_absolute_url(self):
         return reverse("accounts:detail", args=[self.pk])
 
