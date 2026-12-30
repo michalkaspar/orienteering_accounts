@@ -1,0 +1,138 @@
+# OpenID Connect login for the club WordPress site
+
+The IS is an OpenID Connect provider (library `django-oauth-toolkit==2.4.0`,
+mounted under `/o/`). The club WordPress site logs members in through it with
+the "OpenID Connect Generic" plugin. Only the authorization code flow is used.
+
+## 1. Environment variables
+
+All three are read in `orienteering_accounts/settings/base.py`.
+
+| Variable | Value |
+| --- | --- |
+| `PROJECT_OIDC_RSA_PRIVATE_KEY` | RSA private key used to sign ID tokens (RS256) |
+| `PROJECT_OIDC_ISS_ENDPOINT` | Issuer URL: `https://<is-host>/o` (no trailing slash) |
+| `PROJECT_OIDC_EMAIL_DOMAIN` | Domain for the synthetic e-mail addresses sent to WordPress |
+
+All three default to an empty string. Set every one of them before use.
+`PROJECT_OIDC_EMAIL_DOMAIN` is not validated: with an empty value every member
+gets an address ending in `@`.
+
+### Generating the key
+
+    openssl genrsa 4096
+
+Store the whole PEM (including the `-----BEGIN ...` and `-----END ...` lines)
+in `PROJECT_OIDC_RSA_PRIVATE_KEY` on a single line, with every line break
+written as the two characters `\n`. The settings replace `\n` with real line
+breaks when they load. Keep the key secret and out of git.
+
+The issuer must match what the WordPress plugin expects. Use the same
+`https://<is-host>/o` everywhere.
+
+### E-mail domain
+
+`PROJECT_OIDC_EMAIL_DOMAIN` is the part after the `@`. Each account gets the
+address `<registration number>@<domain>` in lower case, for example
+`zln8001@<domain>`. Pick a domain the club controls, or a reserved one that
+cannot receive mail. See "Operating notes".
+
+## 2. Deployment
+
+1. Set the three variables above in the environment of the IS.
+2. Install the requirements: `pip install -r requirements.txt`.
+3. Apply the migrations: `python manage.py migrate` (creates the OAuth tables).
+4. Restart the application.
+
+Check that `https://<is-host>/o/.well-known/openid-configuration` returns a
+JSON document and that its `issuer` is the value of `PROJECT_OIDC_ISS_ENDPOINT`.
+
+## 3. Registering the WordPress site
+
+First find the redirect URI. It is the one shown on the plugin's settings page
+in WordPress (`https://<web-host>/...`). Copy it from there. Only `https`
+redirect URIs are accepted, and the registered URI must match exactly.
+
+Then run, on the IS:
+
+    python manage.py create_oidc_client --name "<client name>" --redirect-uri "<redirect URI from the plugin>"
+
+The command prints:
+
+    Client ID: ...
+    Client secret: ...
+
+- The client secret is shown only once, when the client is created. The IS
+  stores only a hash of it. Copy it into the plugin immediately.
+- Running the command again with the same `--name` updates the redirect URI of
+  the existing client and does not print a secret.
+- To replace a lost or leaked secret, run it again with `--rotate-secret`. It
+  prints a new secret and the old one stops working. Update the plugin.
+- The client is confidential, uses the authorization code grant, signs with
+  RS256 and skips the consent screen.
+
+## 4. WordPress plugin settings
+
+Plugin: "OpenID Connect Generic". The settings are named here by purpose. Check
+the labels against the installed plugin version. All endpoints are on
+`https://<is-host>`.
+
+| Purpose | Value |
+| --- | --- |
+| Client ID | From the command above |
+| Client secret | From the command above |
+| Login (authorization) endpoint | `https://<is-host>/o/authorize/` |
+| Token endpoint | `https://<is-host>/o/token/` |
+| Userinfo endpoint | `https://<is-host>/o/userinfo/` |
+| Keys (JWKS) | `https://<is-host>/o/.well-known/jwks.json` |
+| Logout / end-session endpoint (if the plugin asks) | `https://<is-host>/o/logout/` |
+| Scopes | `openid profile email` |
+| Identity key | `sub` |
+| Nickname key | `preferred_username` |
+
+If the plugin can read a discovery document, it is at
+`https://<is-host>/o/.well-known/openid-configuration`.
+
+Other settings:
+
+- Linking of existing WordPress users by e-mail: turn it **off**. Every member
+  gets a synthetic address, so matching on e-mail would be meaningless. The
+  stable identity is `sub`, which is the IS account id.
+- Role mapping: WordPress must give each member the WordPress role that
+  matches the `role` claim. The claim holds the name of the member's IS role,
+  for example `Člen` or `Trenér`. Whether the plugin can do this by itself, or
+  needs extra configuration or code, depends on the installed plugin version
+  and has to be checked there. The result to achieve: the `role` claim value
+  maps to a WordPress role on every login.
+
+### Claims
+
+Returned in the ID token and from the userinfo endpoint.
+
+| Claim | Scope | Value |
+| --- | --- | --- |
+| `sub` | `openid` | Account id (stable, not the registration number) |
+| `preferred_username` | `profile` | Registration number |
+| `given_name`, `family_name`, `name` | `profile` | First name, last name, full name |
+| `role` | `profile` | Name of the IS role; omitted when the account has no role |
+| `email` | `email` | `<registration number>@<PROJECT_OIDC_EMAIL_DOMAIN>`, lower case |
+
+The scope list must contain `profile`, otherwise `role` is not sent. The real
+e-mail address of the member is never sent. `email_verified` is not sent.
+
+## 5. Operating notes
+
+- WordPress receives a synthetic e-mail address for every member, so it cannot
+  e-mail members. Do not rely on WordPress notifications to members.
+- The `role` claim is the role name. If an IS role is renamed, update the role
+  mapping in WordPress, or members of that role lose the mapped WordPress role
+  at their next login.
+- Roles are read at login. A role change in the IS applies in WordPress at the
+  member's next login.
+- Only active accounts can log in. Deactivating an account blocks the next
+  login and refresh of tokens. A WordPress session that is already open runs
+  until it expires.
+- Members set their own password by e-mail at `https://<is-host>/password/`,
+  using their registration number. The link goes to the e-mail addresses on the
+  account. Members without an e-mail address on their account cannot use it: an
+  administrator sets their password in the IS.
