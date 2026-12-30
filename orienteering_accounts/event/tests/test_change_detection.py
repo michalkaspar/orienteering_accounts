@@ -14,6 +14,7 @@ from orienteering_accounts.oris.models import Event as OrisEvent
 def _future_list_payload(**overrides):
     payload = copy.deepcopy(list(fixtures.ORIS_EVENTS_RESPONSE_DATA.values())[0])
     payload['Date'] = (timezone.now().date() + timedelta(days=7)).isoformat()
+    payload['Cancelled'] = '0'
     payload.update(overrides)
     return {'Event_5712': payload}
 
