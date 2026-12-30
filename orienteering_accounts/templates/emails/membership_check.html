@@ -1,0 +1,14 @@
+{% extends "emails/base.html" %}
+{% load i18n %}
+
+{% block body %}
+    {% trans "Ahoj," %}<br>
+    <br>
+    {% trans "těmto lidem v ORISu platí členství v klubu, ale něco u nich nesedí. Komu má členství skončit, tomu v ORISu nastavte datum, do kdy platí." %}<br>
+    <br>
+{% include "account/includes/membership_check_table.html" with title="Neregistrovaní v žádné sekci" members=check.unregistered %}
+{% include "account/includes/membership_check_table.html" with title="Bez zaplacených příspěvků" members=check.unpaid %}
+{% include "account/includes/membership_check_table.html" with title="Archivovaní v IS, ale v ORISu stále členové" members=check.archived %}
+    <br>
+    {% trans "Kdo má být členem bez registrace, toho označte v IS v úpravě účtu." %}
+{% endblock %}

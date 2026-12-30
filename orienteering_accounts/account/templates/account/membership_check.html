@@ -1,0 +1,16 @@
+{% extends 'base.html' %}{% load i18n %}
+
+{% block main_content %}
+    <h1>{% trans "Kontrola členů" %}{% if check %} {{ check.year }}{% endif %}</h1>
+    {% if check %}
+        <p>
+            {% trans "Lidé, kterým v ORISu dnes platí členství v klubu. Členství se ukončuje v ORISu nastavením data, do kdy platí." %}
+            {% trans "V lednu a únoru je seznam dlouhý, protože se teprve registruje a platí." %}
+        </p>
+{% include "account/includes/membership_check_table.html" with title="Neregistrovaní v žádné sekci" members=check.unregistered %}
+{% include "account/includes/membership_check_table.html" with title="Bez zaplacených příspěvků" members=check.unpaid %}
+{% include "account/includes/membership_check_table.html" with title="Archivovaní v IS, ale v ORISu stále členové" members=check.archived %}
+    {% else %}
+        <p class="alert alert-warning">{% trans "ORIS teď neposlal potřebné údaje. Zkuste to prosím později." %}</p>
+    {% endif %}
+{% endblock main_content %}

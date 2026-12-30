@@ -1,4 +1,6 @@
 import io
+import logging
+
 import xlsxwriter
 import jwt
 
@@ -26,6 +28,7 @@ from orienteering_accounts.account.forms import TransactionAddForm, AccountEditF
 from orienteering_accounts.account.models import Transaction, Account, PaymentPeriod, BankTransaction, MembershipSeason
 from orienteering_accounts.account import perms
 from orienteering_accounts.account.forms import RoleForm
+from orienteering_accounts.account.membership_check import get_membership_check
 from orienteering_accounts.account.models import Role
 
 
@@ -34,6 +37,8 @@ from django.contrib.auth.views import LoginView, PasswordChangeView
 from orienteering_accounts.account.forms import LoginForm
 from orienteering_accounts.core.mixins import PermissionsRequiredMixin
 from orienteering_accounts.core.models import ChangeLog
+
+logger = logging.getLogger(__name__)
 
 
 class PaymentPeriodListView(LoginRequiredMixin, PermissionsRequiredMixin, ListView):
@@ -472,3 +477,16 @@ class BankTransactionAssignView(LoginRequiredMixin, PermissionsRequiredMixin, Fo
             change_type=ChangeLog.ChangeType.CREATE
         )
         return HttpResponseRedirect(reverse('accounts:detail', args=[account.pk]))
+
+
+class MembershipCheckView(LoginRequiredMixin, PermissionsRequiredMixin, TemplateView):
+    template_name = 'account/membership_check.html'
+    permissions_required = perms.account_view_perms
+
+    def get_context_data(self, **kwargs):
+        context_data = super().get_context_data(**kwargs)
+        try:
+            context_data['check'] = get_membership_check()
+        except Exception:
+            logger.exception('Membership check failed')
+        return context_data

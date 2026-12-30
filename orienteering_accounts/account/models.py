@@ -328,6 +328,11 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
         help_text=_("Platí nižší příspěvek, klub mu nepřispívá na startovné."),
     )
 
+    is_member_without_registration = models.BooleanField(
+        default=False, verbose_name=_("Člen bez registrace do sekce"),
+        help_text=_("Například rodič nebo funkcionář. Kontrola členů ho nehlásí jako neregistrovaného."),
+    )
+
     ifperm = LazyPermission()
     objects = AccountManager()
     all_objects = AccountManager(is_active=False)
