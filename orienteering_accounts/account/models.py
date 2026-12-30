@@ -17,6 +17,7 @@ from django.db import models, transaction as db_transaction
 from django.db.models import Sum, QuerySet, Q, Max
 from django.db.models.functions import Coalesce
 from django.template.loader import render_to_string
+from django.utils import timezone
 from django.urls import reverse
 from django.utils.translation import ugettext_lazy as _
 
@@ -365,6 +366,59 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
             account.send_account_created_info_email()
             account.save()
 
+    @classmethod
+    def get_new_oris_members(cls) -> typing.List[oris_models.ClubMember]:
+        """People whose membership of our club in ORIS is valid today and who have no account yet."""
+        existing = cls.all_objects.values_list("oris_id", "registration_number")
+        oris_ids = {oris_id for oris_id, _number in existing}
+        numbers = {number for _oris_id, number in existing}
+
+        new_members = []
+        for club_member in ORISClient.get_club_members().values():
+            if (
+                not club_member.is_valid_on(date.today())
+                or club_member.user_id in oris_ids
+                or club_member.registration_number in numbers
+            ):
+                continue
+            if not club_member.registration_number:
+                # It is the login and a part of the variable symbol, there is no account without it
+                logger.warning(f"ORIS member {club_member.user_id} has no registration number yet, skipping")
+                continue
+            new_members.append(club_member)
+        return new_members
+
+    @classmethod
+    def create_from_oris_member(cls, club_member: oris_models.ClubMember) -> "Account":
+        """
+        Account of a member who is not registered in any section yet. The licence and the other details
+        of the registration are filled in by upsert_from_oris once the member appears among registered users.
+        """
+        account = cls.all_objects.create(
+            registration_number=club_member.registration_number,
+            oris_id=club_member.user_id,
+            oris_club_member_id=club_member.id,
+            oris_club_id=settings.CLUB_ID,
+            first_name=club_member.first_name,
+            last_name=club_member.last_name,
+            gender=club_member.gender,
+            si=club_member.si,
+            born_year=club_member.birthday.year % 100,  # two digits, the same as in the ORIS registrations
+            email=club_member.email or None,
+            licence="",
+            oris_paid=0,
+            oris_fee=0,
+            role=Role.get_member_role(),
+            removed_from_google_workspace=True,  # cleared by add_to_google_workspace_group
+        )
+        # The account is kept even when Google or the mail server is down
+        for action in (account.add_to_google_workspace_group, account.send_account_created_info_email):
+            try:
+                action()
+            except Exception:
+                logger.exception(f"{action.__name__} failed for the new account {account.registration_number}")
+        return account
+
     @property
     def full_name(self):
         return f"{self.first_name} {self.last_name}"
@@ -448,15 +502,23 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
         ORISClient.set_club_entry_rights(self.oris_id, self.oris_club_member_id, can_entry_self=False)
 
     @classmethod
+    def waiting_for_payment(cls) -> Q:
+        """
+        New accounts created from the ORIS membership (no licence yet) keep their entry rights and Google group
+        for a while: the first payment comes without the registration number and is assigned by hand.
+        """
+        return Q(licence="", created__gte=timezone.now() - timedelta(days=settings.NEW_ACCOUNT_GRACE_DAYS))
+
+    @classmethod
     def get_accounts_to_remove_entry_rights_in_oris(cls) -> QuerySet["Account"]:
-        for account in cls.objects.filter(is_late_with_club_membership_payment=False):
+        for account in cls.objects.filter(is_late_with_club_membership_payment=False).exclude(cls.waiting_for_payment()):
             if not account.club_membership_paid:
                 yield account
 
     @classmethod
     def get_accounts_to_remove_from_google_workspace(cls) -> QuerySet["Account"]:
         today = date.today()
-        for account in cls.all_objects.filter(removed_from_google_workspace=False):
+        for account in cls.all_objects.filter(removed_from_google_workspace=False).exclude(cls.waiting_for_payment()):
             if not account.transactions.filter(
                 purpose=Transaction.TransactionPurpose.CLUB_MEMBERSHIP,
                 period__date_to__gte=today - timedelta(weeks=12),

@@ -65,6 +65,9 @@ class ClubMember(BaseModel):
     do_not_receive_emails_from_oris: int = Field(alias='DoNotReceiveEmailsFromORIS')
     notify_about_feedback_by_email: int = Field(alias='NotifyAboutFeedbackByEmail')
 
+    def is_valid_on(self, day: date) -> bool:
+        return self.member_from <= day <= self.member_to
+
 
 class Organizer(BaseModel):
     oris_id: int = Field(alias='ID')
