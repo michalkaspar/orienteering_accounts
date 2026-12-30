@@ -111,7 +111,8 @@ class AccountEditForm(ModelForm):
 
     class Meta:
         model = Account
-        fields = ['role', 'email', 'email2', 'is_active', 'is_inactive_member', 'clubroom_chip_number']
+        fields = ['role', 'email', 'email2', 'is_active', 'is_inactive_member', 'is_member_without_registration',
+                  'clubroom_chip_number']
 
 
 class RoleForm(ModelForm):
