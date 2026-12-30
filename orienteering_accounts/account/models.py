@@ -458,6 +458,11 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
             )
         return f"{self.registration_number}@{settings.OIDC_EMAIL_DOMAIN}".lower()
 
+    def ensure_leader_key(self):
+        if not self.leader_key:
+            self.leader_key = uuid.uuid4()
+            self.save(update_fields=['leader_key'])
+
     @property
     def balance(self) -> Decimal:
         return self.init_balance + Decimal(

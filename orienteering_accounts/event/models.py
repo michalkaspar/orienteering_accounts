@@ -174,6 +174,32 @@ class Event(models.Model):
             if instance.should_be_handled():
                 instance.handled = True
                 instance.save(update_fields=['handled'])
+                instance.assign_leader_by_rules()
+
+    @classmethod
+    def get_events_without_leader(cls):
+        return cls.objects.filter(handled=True, cancelled=False, leader__isnull=True, date__gte=timezone.localdate())
+
+    def assign_leader_by_rules(self) -> bool:
+        if self.leader_id:
+            return False
+
+        rule = next((rule for rule in EventLeaderRule.objects.select_related('leader') if rule.matches(self)), None)
+        if not rule or not rule.leader or not rule.leader.is_active:
+            return False
+
+        self.leader = rule.leader
+        self.leader.ensure_leader_key()
+        self.save(update_fields=['leader'])
+        transaction.on_commit(self._notify_leader_assigned_by_rules)
+        return True
+
+    def _notify_leader_assigned_by_rules(self):
+        try:
+            self.send_leader_assigned_email()
+        except Exception:
+            # The import of the other events must go on, the leader gets the e-mail with entries later anyway
+            logger.exception(f'Cannot notify the leader assigned to event {self}.')
 
     @classmethod
     def remove_payments_of_cancelled_events(cls):
@@ -509,6 +535,27 @@ class Event(models.Model):
             return self.oris_club_entry_count > 0
 
         return self.entries.exists()
+
+
+class EventLeaderRule(BaseModel):
+    """The first rule matching the event says who leads it. An empty condition matches everything."""
+
+    position = models.PositiveSmallIntegerField(default=0)
+    level = models.PositiveSmallIntegerField(null=True, blank=True, choices=oris_choices.LEVELS, verbose_name=_('Úroveň'))
+    region = models.CharField(max_length=5, blank=True, default='', choices=oris_choices.REGIONS, verbose_name=_('Oblast'))
+    leader = models.ForeignKey(Account, on_delete=models.SET_NULL, null=True, blank=True, verbose_name=_('Vedoucí'))
+
+    class Meta:
+        ordering = ('position', 'pk')
+
+    def __str__(self):
+        return f'{self.get_level_display() or "*"} / {self.get_region_display() or "*"}: {self.leader}'
+
+    def matches(self, event: Event) -> bool:
+        if self.level is not None and (event.level or {}).get('oris_id') != self.level:
+            return False
+        # An event of several regions has them in one text, e.g. "JM, VA"
+        return not self.region or self.region in [region.strip() for region in event.region.split(',')]
 
 
 class SharedCost(BaseModel):

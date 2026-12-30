@@ -4,8 +4,9 @@ from unittest import mock
 
 from django.test import TestCase
 from django.utils import timezone
+from model_bakery import baker
 
-from orienteering_accounts.event.models import Event
+from orienteering_accounts.event.models import Event, EventLeaderRule
 from orienteering_accounts.event.tests import fixtures
 from orienteering_accounts.oris import choices as oris_choices
 from orienteering_accounts.oris.models import Event as OrisEvent
@@ -42,6 +43,15 @@ class ChangeDetectionTestCase(TestCase):
 
         with mock.patch('orienteering_accounts.oris.client.ORISClient.get_events', side_effect=fake_get_events):
             Event.import_from_oris()
+
+    def test_new_handled_event_gets_the_leader_by_the_rules(self):
+        leader = baker.make('account.Account')
+        EventLeaderRule.objects.filter(level=None).update(leader=leader)
+
+        with mock.patch.object(Event, 'should_be_handled', return_value=True):
+            self._import(_future_list_payload())
+
+        self.assertEqual(Event.objects.get().leader, leader)
 
     def test_first_import_fetches_detail_and_entries(self):
         self._import(_future_list_payload())

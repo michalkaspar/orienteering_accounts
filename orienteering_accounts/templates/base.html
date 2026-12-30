@@ -35,6 +35,13 @@
         {% block navbar %}
         {% if not request.user.is_anonymous %}
             {% include "navbar.html" %}
+        {% else %}
+            <nav class="navbar navbar-dark skob-header">
+                <a class="navbar-brand" href="/"><img src="{% static 'logo.png' %}" width="250" height="84" alt="{% trans "IS SKOB Zlín" %}"></a>
+                {% if request.resolver_match.url_name != 'login' %}
+                <a class="nav-link text-white" href="{% url "login" %}">{% trans "Přihlásit se" %}</a>
+                {% endif %}
+            </nav>
         {% endif %}
         {% endblock %}
         <main class="page">

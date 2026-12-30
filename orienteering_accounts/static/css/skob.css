@@ -675,7 +675,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--skob-navy); }
 /* ---------- Login ---------- */
 
 .login { max-width: 26rem; margin: 1rem auto 0; }
-.login__logo { display: block; width: 12rem; margin: 0 auto 1.5rem; }
 .login .panel { padding: 1.75rem; border-top: 3px solid var(--skob-yellow); }
 .login h1 { font-size: 1.5rem; }
 .login__note { color: var(--skob-muted); font-size: 0.9rem; text-align: center; }
