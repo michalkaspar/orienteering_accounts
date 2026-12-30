@@ -69,3 +69,17 @@ class AccessTestCase(TestCase):
                                     {'username': self.member.registration_number,
                                      'password': 'Xk29!hdjq'})
         self.assertRedirects(response, '/privacy-policy/', fetch_redirect_response=False)
+
+    def test_admin_route_does_not_exist(self):
+        self.client.force_login(self.member)
+        self.assertEqual(self.client.get('/admin/').status_code, 404)
+
+    def test_account_without_role_logs_in_and_lands_on_its_transactions(self):
+        self.no_role.set_password('Xk29!hdjq')
+        self.no_role.save()
+        response = self.client.post('/login/', {
+            'username': self.no_role.registration_number, 'password': 'Xk29!hdjq',
+        })
+        self.assertRedirects(
+            response, reverse('accounts:transactions', args=[self.no_role.key]), fetch_redirect_response=False,
+        )

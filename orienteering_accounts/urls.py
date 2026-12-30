@@ -15,7 +15,6 @@ Including another URLconf
 """
 from django.conf import settings
 from django.conf.urls.static import static
-from django.contrib import admin
 from django.contrib.auth.views import LogoutView
 from django.urls import path, include
 from oauth2_provider import urls as oauth2_urls
@@ -26,7 +25,6 @@ from orienteering_accounts.core.views import SettingsEdit, PrivacyPolicyView, Te
 
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
     path('login/', AccountLoginView.as_view(), name='login'),
     path('password/', PasswordLinkRequestView.as_view(), name='password_reset'),
     path('password/sent/', PasswordLinkSentView.as_view(), name='password_reset_done'),
