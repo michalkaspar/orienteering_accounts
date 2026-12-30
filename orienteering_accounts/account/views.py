@@ -109,6 +109,14 @@ class AccountLoginView(LoginView):
     form_class = LoginForm
     redirect_authenticated_user = True
 
+    def get_success_url(self) -> str:
+        if self.get_redirect_url():
+            return super().get_success_url()
+        user = self.request.user
+        if not any(perm(user) for perm in perms.account_view_perms):
+            return reverse('accounts:transactions', args=[user.key])
+        return super().get_success_url()
+
 
 class AccountListView(LoginRequiredMixin, PermissionsRequiredMixin, FilterView):
     template_name = 'account/list.html'
@@ -197,7 +205,7 @@ class AccountEditView(LoginRequiredMixin, PermissionsRequiredMixin, UpdateView):
         return response
 
 
-class AccountPasswordSetView(LoginRequiredMixin, PasswordChangeView):
+class AccountPasswordSetView(LoginRequiredMixin, PermissionsRequiredMixin, PasswordChangeView):
     template_name = 'account/password_change.html'
     permissions_required = perms.account_edit_perms
     form_class = SetPasswordForm

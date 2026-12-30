@@ -19,12 +19,13 @@ from orienteering_accounts.event.filters import EventFilter
 from orienteering_accounts.event.forms import EventForm, EventEntryBillFormSet
 from orienteering_accounts.event.models import Event
 from orienteering_accounts.account import perms
+from orienteering_accounts.core.mixins import PermissionsRequiredMixin
 from orienteering_accounts.oris.client import ORISClient
 
 from django.utils.translation import ugettext_lazy as _
 
 
-class EventList(LoginRequiredMixin, FilterView):
+class EventList(LoginRequiredMixin, PermissionsRequiredMixin, FilterView):
     permissions_required = perms.event_view_perms
     template_name = 'event/list.html'
     filterset_class = EventFilter
@@ -35,7 +36,7 @@ class EventList(LoginRequiredMixin, FilterView):
         ).order_by('-date')
 
 
-class EventDetail(LoginRequiredMixin, View):
+class EventDetail(LoginRequiredMixin, PermissionsRequiredMixin, View):
     permissions_required = perms.event_view_perms
 
     def get(self, request, pk):
@@ -68,7 +69,7 @@ class EventDetail(LoginRequiredMixin, View):
         return HttpResponseRedirect(reverse('events:list'))
 
 
-class EventEntries(LoginRequiredMixin, View):
+class EventEntries(LoginRequiredMixin, PermissionsRequiredMixin, View):
     permissions_required = perms.event_view_perms
 
     def get(self, request, pk):

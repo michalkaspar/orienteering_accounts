@@ -44,7 +44,11 @@ class LazyPermission(object):
         if not hasattr(account, "_cached_perms") and not account.is_superuser:
             account._cached_perms = {
                 x: True
-                for x in account.role.permissions.all().values_list("code", flat=True)
+                for x in (
+                    account.role.permissions.all().values_list("code", flat=True)
+                    if account.role
+                    else []
+                )
             }
 
         if account.is_superuser:
