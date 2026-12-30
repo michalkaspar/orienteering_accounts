@@ -1,4 +1,5 @@
-{% load i18n transaction core account %}
+{% load i18n transaction core account club_event_rows %}
+{% account_rows transactions account show_other_years_sum as rows %}
 
 <div class="table-responsive">
 <table class="table table-stack tx-table">
@@ -19,7 +20,10 @@
     </tr>
     </thead>
     <tbody>
-    {% for transaction in transactions %}
+    {% for transaction in rows %}
+        {% if transaction.is_signup %}
+        {% include "club_events/includes/account_row.html" with signup=transaction %}
+        {% else %}
         <tr{% if transaction.is_future %} class="future"{% endif %}>
             <td class="tx-icon-cell">
                 {% if transaction.costs or transaction.is_entry and transaction.other_debts or transaction.is_bank_transaction %}
@@ -27,7 +31,7 @@
                             aria-controls="tx-details-{{ transaction.id }}" aria-expanded="false" aria-label="{% trans "Podrobnosti" %}"></button>
                 {% endif %}
             </td>
-            <td class="card-title">{% if transaction.is_event and transaction.origin_entry %}{{ transaction.origin_entry.event }}{% else %}{{ transaction.get_purpose_display }}{% endif %}</td>
+            <td class="card-title">{% if transaction.is_event and transaction.origin_entry %}{{ transaction.origin_entry.event }}{% elif transaction.signup %}{% include "club_events/includes/account_title.html" with club_event=transaction.signup.club_event %}{% else %}{{ transaction.get_purpose_display }}{% endif %}</td>
             <td class="date">{{ transaction.created|format_datetime }}</td>
             <td class="num">
                 {% if transaction.is_club_membership %}
@@ -39,7 +43,7 @@
                 {% endif %}
             </td>
             <td>{{ transaction.period|default:"-" }}</td>
-            <td>{{ transaction.note }}</td>
+            <td>{% if transaction.signup %}{{ transaction.signup.summary }}{% else %}{{ transaction.note }}{% endif %}</td>
             <td>{% if transaction.author_name %}{{ transaction.author_name }}{% else %}{% trans "Neznámý" %}{% endif %}</td>
             {% if not preview %}
                 {% ifperm edit_transaction %}
@@ -125,6 +129,7 @@
                     </div>
                 </td>
             </tr>
+        {% endif %}
         {% endif %}
     {% endfor %}
 

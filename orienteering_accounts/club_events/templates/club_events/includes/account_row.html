@@ -1,0 +1,11 @@
+{% load i18n core transaction account %}
+<tr class="future">
+    <td class="tx-icon-cell"></td>
+    <td class="card-title">{% include "club_events/includes/account_title.html" with club_event=signup.club_event %}</td>
+    <td class="date">{{ signup.created|format_datetime }}</td>
+    <td class="num">{% if signup.price %}<span class="text-muted">{{ signup.price }} Kč, {% trans "zatím nestrženo" %}</span>{% else %}{% trans "zdarma" %}{% endif %}</td>
+    <td>-</td>
+    <td>{{ signup.summary|default:_("Přihlášeno") }}</td>
+    <td>{{ signup.created_by.full_name|default:"-" }}</td>
+    {% if not preview %}{% ifperm edit_transaction %}<td></td>{% endifperm %}{% endif %}
+</tr>

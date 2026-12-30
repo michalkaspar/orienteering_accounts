@@ -12,15 +12,19 @@
     </div>
 
     <dl class="panel facts">
+        {% if not club_event.is_sale %}
         <div><dt>{% trans "Kdy" %}</dt><dd>{% include "club_events/includes/when.html" %}</dd></div>
         <div><dt>{% trans "Kde" %}</dt><dd>{{ club_event.place|default:"-" }}</dd></div>
+        {% endif %}
         <div><dt>{% trans "Vedoucí" %}</dt><dd>{{ club_event.leader.full_name }}</dd></div>
         <div><dt>{% trans "Přihlášky do" %}</dt><dd>{{ club_event.deadline|format_datetime }}</dd></div>
+        {% if club_event.has_fees %}<div><dt>{% if club_event.is_sale %}{% trans "Cena" %}{% else %}{% trans "Vložné" %}{% endif %}</dt><dd>{% if club_event.price %}{{ club_event.price }} Kč{% if not club_event.is_sale %} {% trans "na osobu" %}{% endif %}{% else %}{% trans "podle toho, co si vybereš" %}{% endif %}</dd></div>{% endif %}
         {% if club_event.race %}<div><dt>{% trans "ORIS" %}</dt><dd><a href="{{ club_event.race.oris_url }}">{{ club_event.race.oris_id }}</a></dd></div>{% endif %}
     </dl>
 
     {% if club_event.info %}<div class="event-info">{{ club_event.info|urlize|linebreaks }}</div>{% endif %}
     {% if club_event.is_relay %}<p class="text-muted">{% trans "Do ORISu štafety zapíše vedoucí, ty se hlásíš jen tady." %}</p>{% endif %}
+    {% if club_event.has_fees and not club_event.charged_at %}<p class="text-muted">{% trans "Peníze se ti z konta strhnou až po skončení přihlášek." %}{% if club_event.price %} {% trans "Ceny u jednotlivých možností se k vložnému přičítají." %}{% endif %}</p>{% endif %}
     {% if club_event.is_closed %}<p class="notice"><strong>{% trans "Přihlášky už skončily." %}</strong> {% trans "Změnu domluv s vedoucím akce." %}</p>{% endif %}
 
     <section class="panel people" aria-label="{% trans 'Tvoje přihlášky' %}">
@@ -31,6 +35,7 @@
                     <h2>{{ person.account.full_name }}</h2>
                     {% if person.signup %}
                         <p class="is-signed">{% trans "Přihlášeno" %}{% if person.signup.summary %}: {{ person.signup.summary }}{% endif %}</p>
+                        {% if person.signup.price %}<p>{% trans "Cena:" %} <strong>{{ person.signup.price }} Kč</strong> <span class="text-muted">({% if person.signup.charge_id %}{% trans "strženo z konta" %}{% else %}{% trans "zatím nestrženo" %}{% endif %})</span></p>{% endif %}
                         {% if person.signup.note %}<p class="text-muted">{% trans "Poznámka:" %} {{ person.signup.note }}</p>{% endif %}
                         {% if person.signup.team_text %}<p class="is-signed"><strong>{{ person.signup.team_text }}</strong></p>{% endif %}
                     {% else %}

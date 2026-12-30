@@ -10,8 +10,8 @@ from django.utils.translation import gettext_lazy as _
 
 from orienteering_accounts.account.models import Account
 from orienteering_accounts.club_events.models import ClubEvent, Question, RelayLeg, Signup
-from orienteering_accounts.club_events.questions import DEFAULT_QUESTIONS, DRIVER, MAX_OPTION_LENGTH, MAX_OPTIONS, \
-    EventKind, QuestionKind, get_default_options, split_options
+from orienteering_accounts.club_events.questions import MAX_PIECES, DEFAULT_QUESTIONS, DRIVER, MAX_OPTION_LENGTH, MAX_OPTIONS, \
+    EventKind, QuestionKind, find_unclear_price, get_default_options, get_option_price, split_options
 from orienteering_accounts.event.models import Event
 
 DATE_FORMAT = '%Y-%m-%d'
@@ -33,7 +33,7 @@ class ClubEventForm(forms.ModelForm):
     class Meta:
         model = ClubEvent
         fields = ['kind', 'race', 'own_name', 'date_from', 'date_to', 'time_from', 'own_place', 'legs', 'info',
-                  'deadline', 'leader']
+                  'deadline', 'leader', 'has_fees', 'price']
         widgets = {
             'kind': forms.RadioSelect,
             'date_from': date_input(),
@@ -112,7 +112,12 @@ class ClubEventForm(forms.ModelForm):
         else:
             cleaned_data['race'] = None
             self.errors.pop('race', None)
+            if kind == EventKind.SALE and cleaned_data.get('deadline') and 'date_from' not in self.errors:
+                cleaned_data['date_from'] = cleaned_data.get('date_from') \
+                    or timezone.localtime(cleaned_data['deadline']).date()
             for name in self.OWN_FIELDS:
+                if kind == EventKind.SALE and name == 'own_place':
+                    continue
                 if not cleaned_data.get(name) and name not in self.errors:
                     self.add_error(name, _('Toto pole je třeba vyplnit.'))
         if not cleaned_data.get('legs'):
@@ -120,7 +125,20 @@ class ClubEventForm(forms.ModelForm):
 
         self._clean_dates(cleaned_data)
         self._clean_questions(cleaned_data)
+        self._clean_fees(cleaned_data)
         return cleaned_data
+
+    def _clean_fees(self, cleaned_data):
+        if not cleaned_data.get('has_fees'):
+            return
+        for kind, options in self.cleaned_questions.items():
+            unclear = find_unclear_price(options)
+            if unclear:
+                self.add_error(f'options_{kind}', _(
+                    'Cena v „%s“ není jasná. Napiš ji bez mezery a za pomlčku, třeba „Boty 38 – 1500 Kč“.') % unclear)
+        options = [option for options in self.cleaned_questions.values() for option in options]
+        if not cleaned_data.get('price') and 'price' not in self.errors and not any(map(get_option_price, options)):
+            self.add_error('price', _('Napiš vložné, nebo cenu na konec některé možnosti.'))
 
     def _clean_dates(self, cleaned_data):
         race = cleaned_data.get('race')
@@ -180,7 +198,11 @@ class SignupForm(forms.ModelForm):
         self.questions = self.instance.club_event.ordered_questions
         answers = self.instance.answers
 
+        self.goods = {}
         for question in self.questions:
+            if question.kind == QuestionKind.GOODS:
+                self._add_goods_fields(question)
+                continue
             choices = [(option, option) for option in question.options]
             if question.is_multiple:
                 field = forms.MultipleChoiceField(
@@ -198,8 +220,26 @@ class SignupForm(forms.ModelForm):
                     initial=self.instance.seats,
                     widget=forms.NumberInput(attrs={'data-shown-for': DRIVER}))
 
+        if by_leader and self.instance.club_event.has_fees and 'own_price' not in self.fields:
+            self.fields['own_price'] = forms.IntegerField(
+                label=Signup._meta.get_field('own_price').verbose_name, min_value=0, max_value=1000000, required=False,
+                initial=self.instance.own_price, help_text=Signup._meta.get_field('own_price').help_text)
         self.fields['note'].label = _('Poznámka') if by_leader else _('Poznámka, uvidí ji jen vedoucí')
         self.order_fields([name for name in self.fields if name != 'note'] + ['note'])
+
+    def _add_goods_fields(self, question: Question):
+        chosen = self.instance.get_answers(question.kind)
+        for i, option in enumerate(question.options):
+            name = f'goods_{i}'
+            self.goods[name] = option
+            self.fields[name] = forms.IntegerField(
+                label=option, min_value=0, max_value=MAX_PIECES, required=False, initial=chosen.count(option) or None,
+                widget=forms.NumberInput(attrs={'placeholder': '0', 'inputmode': 'numeric'}))
+
+    @property
+    def chosen_goods(self) -> typing.List[str]:
+        """Two pieces are there twice."""
+        return [option for name, option in self.goods.items() for _piece in range(self.cleaned_data.get(name) or 0)]
 
     @property
     def missing(self) -> typing.List[str]:
@@ -212,6 +252,9 @@ class SignupForm(forms.ModelForm):
         cleaned_data = super().clean()
         if not self.by_leader and not self.errors and self.missing:
             raise ValidationError(_('Ještě vyber: %s') % ', '.join(self.missing))
+        if self.instance.club_event.is_sale and not self.by_leader and not self.errors and self.goods \
+                and not self.chosen_goods:
+            raise ValidationError(_('Napiš aspoň u jedné věci počet kusů.'))
         if cleaned_data.get(QuestionKind.TRANSPORT.value) == DRIVER:
             if not self.by_leader and 'seats' not in self.errors and not cleaned_data.get('seats'):
                 self.add_error('seats', _('Napiš, kolik lidí vezmeš.'))
@@ -222,8 +265,12 @@ class SignupForm(forms.ModelForm):
     def save(self, commit=True):
         self.instance.answers = {
             question.kind: self.cleaned_data[question.kind] for question in self.questions
-            if self.cleaned_data[question.kind]
+            if question.kind != QuestionKind.GOODS and self.cleaned_data[question.kind]
         }
+        if self.chosen_goods:
+            self.instance.answers[QuestionKind.GOODS.value] = self.chosen_goods
+        if 'own_price' in self.fields:
+            self.instance.own_price = self.cleaned_data['own_price']
         self.instance.seats = self.cleaned_data.get('seats')
         return super().save(commit)
 

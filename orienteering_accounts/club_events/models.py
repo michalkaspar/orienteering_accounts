@@ -11,9 +11,10 @@ from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
 
 from orienteering_accounts.account import perms
-from orienteering_accounts.account.models import Account
+from orienteering_accounts.account.models import Account, Transaction
 from orienteering_accounts.club_events import relays
-from orienteering_accounts.club_events.questions import DRIVER, MULTIPLE, RELAY_CATEGORIES, EventKind, QuestionKind
+from orienteering_accounts.club_events.questions import DRIVER, MULTIPLE, RELAY_CATEGORIES, EventKind, QuestionKind, \
+    get_option_price
 from orienteering_accounts.core.mixins import has_any_permission
 from orienteering_accounts.core.models import BaseModel
 
@@ -68,6 +69,10 @@ class ClubEvent(BaseModel):
     )
     legs = models.PositiveSmallIntegerField(default=3, verbose_name=_('Počet úseků štafety'))
     teams_published = models.BooleanField(default=False)
+    has_fees = models.BooleanField(default=False, verbose_name=_('Něco to stojí'))
+    price = models.PositiveIntegerField(null=True, blank=True, verbose_name=_('Vložné na osobu (Kč)'))
+    # Since then the accounts of the members are kept in line with the entries
+    charged_at = models.DateTimeField(null=True, blank=True)
 
     objects = ClubEventQuerySet.as_manager()
 
@@ -105,6 +110,19 @@ class ClubEvent(BaseModel):
     def is_closed(self) -> bool:
         return timezone.now() > self.deadline
 
+    @property
+    def is_sale(self) -> bool:
+        return self.kind == EventKind.SALE
+
+    @property
+    def waits_for_charging(self) -> bool:
+        return self.has_fees and self.is_closed and not self.charged_at
+
+    def sync_charges(self, author_name: str):
+        for signup in self.signups.select_related('account', 'charge'):
+            signup.club_event = self
+            signup.sync_charge(author_name)
+
     @cached_property
     def ordered_questions(self) -> typing.List['Question']:
         order = QuestionKind.values
@@ -116,7 +134,7 @@ class ClubEvent(BaseModel):
 
     @cached_property
     def people(self) -> typing.List['Signup']:
-        signups = self.signups.select_related('account', 'leg__team')
+        signups = self.signups.select_related('account', 'leg__team', 'charge')
         for signup in signups:
             signup.club_event = self
         return sorted(signups, key=lambda signup: signup.sorting_key)
@@ -177,6 +195,10 @@ class Signup(BaseModel):
     answers = models.JSONField(default=dict, blank=True)
     seats = models.PositiveSmallIntegerField(null=True, blank=True)
     note = models.CharField(max_length=500, blank=True, verbose_name=_('Poznámka'))
+    own_price = models.PositiveIntegerField(
+        null=True, blank=True, verbose_name=_('Jiná cena (Kč)'),
+        help_text=_('Jen když má tenhle člověk zaplatit jinak, třeba 0. Jinak nech prázdné.'))
+    charge = models.OneToOneField(Transaction, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
 
     guest_name = models.CharField(max_length=150, blank=True, verbose_name=_('Jméno a příjmení'))
     guest_club = models.CharField(max_length=100, blank=True, verbose_name=_('Klub'))
@@ -220,7 +242,8 @@ class Signup(BaseModel):
         return answer if isinstance(answer, list) else [answer]
 
     def get_answer_text(self, question_kind: str) -> str:
-        text = ', '.join(self.get_answers(question_kind))
+        counts = Counter(self.get_answers(question_kind))
+        text = ', '.join(option if count == 1 else f'{count}× {option}' for option, count in counts.items())
         if question_kind == QuestionKind.TRANSPORT and self.seats:
             text += f' ({self.seats})'
         return text
@@ -233,6 +256,51 @@ class Signup(BaseModel):
     @property
     def summary(self) -> str:
         return ' · '.join(filter(None, self.answer_texts))
+
+    @property
+    def price(self) -> int:
+        if not self.club_event.has_fees:
+            return 0
+        if self.own_price is not None:
+            return self.own_price
+        return (self.club_event.price or 0) + sum(
+            get_option_price(option) for question in self.club_event.ordered_questions
+            for option in self.get_answers(question.kind))
+
+    @property
+    def is_signup(self) -> bool:
+        """Tells it from a transaction in the table of the account."""
+        return True
+
+    def sync_charge(self, author_name: str):
+        """The transaction of the member follows the entry. Guests have no account and pay the leader."""
+        charge = self.charge
+        if not self.club_event.charged_at or self.is_guest or not self.price:
+            self.remove_charge()
+            return
+
+        note = ': '.join(filter(None, [self.club_event.name, self.summary]))
+        if charge is None:
+            charge = Transaction(
+                account=self.account, purpose=Transaction.TransactionPurpose.OTHER, author_name=author_name)
+        elif charge.amount == -self.price and charge.note == note:
+            return
+        charge.amount, charge.note = -self.price, note
+        charge.save()
+        if self.charge_id != charge.pk:
+            self.charge = charge
+            self.save(update_fields=['charge', 'modified'])
+
+    def remove_charge(self):
+        charge = self.charge
+        if charge:
+            self.charge = None
+            self.save(update_fields=['charge', 'modified'])
+            charge.delete()
+
+    def withdraw(self):
+        self.remove_charge()
+        self.delete()
 
     @property
     def team_text(self) -> str:

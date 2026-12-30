@@ -1,0 +1,1 @@
+{% load core %}<a href="{% url 'club_events:detail' club_event.pk %}">{{ club_event.name }}</a>{% if not club_event.is_sale %} {{ club_event.starts_on|format_date }}{% endif %}
