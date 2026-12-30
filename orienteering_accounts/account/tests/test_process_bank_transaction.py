@@ -171,7 +171,7 @@ class ProcessBankTransactionTestCase(TestCase):
         
         bank_transaction = self._create_bank_transaction_schema(
             entry_reference='TX_MEMBER_2026',
-            amount_value=500.0,
+            amount_value=5000.0,
             variable_symbol='20261234',
             sender_name='John Doe',
             receiver_note='Club membership 2026'
@@ -195,7 +195,7 @@ class ProcessBankTransactionTestCase(TestCase):
         transaction = Transaction.objects.first()
         
         self.assertEqual(transaction.account, account)
-        self.assertEqual(transaction.amount, Decimal('500.0'))
+        self.assertEqual(transaction.amount, Decimal('5000.0'))
         self.assertEqual(transaction.purpose, Transaction.TransactionPurpose.CLUB_MEMBERSHIP)
         self.assertEqual(transaction.period, self.payment_period)
         self.assertEqual(transaction.origin_bank_transaction, saved_bank_transaction)
