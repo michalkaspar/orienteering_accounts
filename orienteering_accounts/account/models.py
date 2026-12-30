@@ -295,6 +295,9 @@ class AccountManager(BaseUserManager):
             return qs.filter(is_active=True)
         return qs
 
+    def get_by_natural_key(self, username):
+        return self.get(registration_number__iexact=username)
+
 
 class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
     USERNAME_FIELD = EMAIL_FIELD = "registration_number"
