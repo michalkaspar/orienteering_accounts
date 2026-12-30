@@ -1,12 +1,17 @@
 import re
 
+from datetime import timedelta
+from unittest import mock
+
 from django.core import mail
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 from model_bakery import baker
+from oauth2_provider.models import AccessToken, Application, IDToken, RefreshToken
 
 from orienteering_accounts.account.models import Account
 
@@ -142,3 +147,80 @@ class PasswordLinkTestCase(TestCase):
         response = self.client.get(reverse('login'))
         self.assertContains(response, reverse('password_reset'))
         self.assertContains(response, 'Nastavit / zapomenuté heslo')
+
+    @override_settings(PROJECT_DOMAIN='is.example', ALLOWED_HOSTS=['evil.example', 'is.example'])
+    def test_link_uses_configured_domain_not_request_host(self):
+        self.client.post(reverse('password_reset'), {'registration_number': 'ZLN8001'}, HTTP_HOST='evil.example')
+        self.assertEqual(len(mail.outbox), 1)
+        link = self.link_from_mail()
+        self.assertTrue(link.startswith('https://is.example/password/'), link)
+        self.assertNotIn('evil.example', mail.outbox[0].alternatives[0][0])
+        self.assertNotIn('evil.example', mail.outbox[0].body)
+
+    @override_settings(PROJECT_DOMAIN='')
+    def test_link_falls_back_to_request_host_without_configured_domain(self):
+        self.request_link()
+        self.assertTrue(self.link_from_mail().startswith('http://testserver/password/'))
+
+    @override_settings(PASSWORD_LINK_MAX_PER_HOUR=100)
+    def test_seventh_request_in_a_day_sends_nothing(self):
+        responses = [self.request_link() for _ in range(7)]
+        self.assertEqual(len(mail.outbox), 6)
+        self.assertEqual({(r.status_code, r.url) for r in responses}, {(302, reverse('password_reset_done'))})
+
+    @override_settings(PASSWORD_LINK_GLOBAL_MAX_PER_HOUR=2)
+    def test_global_hourly_cap_applies_across_numbers(self):
+        for number in ('ZLN8002', 'ZLN8003'):
+            baker.make('account.Account', registration_number=number, email=f'{number}@example.com', email2='')
+        responses = [self.request_link(number) for number in ('ZLN8001', 'ZLN8002', 'ZLN8003')]
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual({(r.status_code, r.url) for r in responses}, {(302, reverse('password_reset_done'))})
+
+    def test_mail_failure_gives_same_response_as_unknown_number(self):
+        unknown = self.request_link('XXX0000')
+        with mock.patch('orienteering_accounts.core.utils.emails.send_email', side_effect=RuntimeError('smtp down')):
+            with self.assertLogs('orienteering_accounts.account.forms', level='ERROR'):
+                known = self.request_link()
+        self.assertEqual((known.status_code, known.url), (unknown.status_code, unknown.url))
+
+    def test_link_issued_before_deactivation_is_rejected(self):
+        self.request_link()
+        link = self.link_from_mail()
+        Account.all_objects.filter(pk=self.account.pk).update(is_active=False)
+        response = self.client.get(link, follow=True)
+        self.assertFalse(response.context['validlink'])
+
+    def _make_tokens(self, account, suffix):
+        application = Application.objects.get_or_create(
+            name='WordPress', client_type=Application.CLIENT_CONFIDENTIAL,
+            authorization_grant_type=Application.GRANT_AUTHORIZATION_CODE,
+        )[0]
+        expires = timezone.now() + timedelta(hours=1)
+        id_token = IDToken.objects.create(user=account, application=application, expires=expires)
+        access = AccessToken.objects.create(
+            user=account, application=application, token=f'access-{suffix}', expires=expires, id_token=id_token,
+        )
+        RefreshToken.objects.create(user=account, application=application, token=f'refresh-{suffix}', access_token=access)
+
+    def test_setting_a_password_deletes_only_that_accounts_tokens(self):
+        other = baker.make('account.Account', registration_number='ZLN8002', email='jiny@example.com', email2='')
+        self._make_tokens(self.account, 'mine')
+        self._make_tokens(other, 'other')
+        self.request_link()
+        response = self.client.get(self.link_from_mail(), follow=True)
+        self.client.post(response.request['PATH_INFO'], {
+            'new_password1': NEW_PASSWORD, 'new_password2': NEW_PASSWORD,
+        })
+        self.assertFalse(AccessToken.objects.filter(user=self.account).exists())
+        self.assertFalse(RefreshToken.objects.filter(user=self.account).exists())
+        self.assertFalse(IDToken.objects.filter(user=self.account).exists())
+        self.assertTrue(AccessToken.objects.filter(user=other).exists())
+        self.assertTrue(RefreshToken.objects.filter(user=other).exists())
+        self.assertTrue(IDToken.objects.filter(user=other).exists())
+
+    def test_rejected_password_keeps_tokens(self):
+        self._make_tokens(self.account, 'mine')
+        self.request_link()
+        response = self.client.get(self.link_from_mail(), follow=True)
+        self.client.post(response.request['PATH_INFO'], {'new_password1': '12345678', 'new_password2': '12345678'})
+        self.assertTrue(RefreshToken.objects.filter(user=self.account).exists())

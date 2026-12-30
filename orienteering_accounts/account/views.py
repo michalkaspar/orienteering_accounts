@@ -23,6 +23,8 @@ from django.views.generic import CreateView, DetailView, UpdateView, ListView, T
 from django.utils.translation import ugettext_lazy as _, gettext
 from django_filters.views import FilterView
 
+from oauth2_provider.models import AccessToken, IDToken, RefreshToken
+
 from orienteering_accounts.account.filters import AccountFilter
 from orienteering_accounts.account.forms import TransactionAddForm, AccountEditForm, PaymentPeriodForm, \
     TransactionEditForm, MembershipSeasonForm, BankTransactionAssignForm
@@ -134,6 +136,15 @@ class PasswordLinkConfirmView(SuccessMessageMixin, PasswordResetConfirmView):
     template_name = 'registration/password_link_confirm.html'
     success_url = reverse_lazy('login')
     success_message = _('Heslo bylo nastaveno. Můžete se přihlásit.')
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        # Sign the member out of WordPress: refresh tokens die with their access tokens, ID tokens cascade.
+        user = form.user
+        RefreshToken.objects.filter(user=user).delete()
+        AccessToken.objects.filter(user=user).delete()
+        IDToken.objects.filter(user=user).delete()
+        return response
 
 
 class AccountListView(LoginRequiredMixin, PermissionsRequiredMixin, FilterView):

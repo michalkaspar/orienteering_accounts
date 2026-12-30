@@ -1,3 +1,4 @@
+import logging
 from decimal import Decimal
 
 from django import forms
@@ -15,6 +16,8 @@ from django.utils.translation import ugettext_lazy as _
 
 from orienteering_accounts.account.models import Transaction, Role, Permission, Account, PaymentPeriod, MembershipSeason, \
     BankTransaction
+
+logger = logging.getLogger(__name__)
 
 
 class LoginForm(AuthenticationForm):
@@ -45,16 +48,33 @@ class PasswordLinkRequestForm(forms.Form):
         if account is None or not account.email:
             return
 
-        key = f'password-link:{registration_number}'
-        cache.add(key, 0, 60 * 60)
-        if cache.incr(key) > settings.PASSWORD_LINK_MAX_PER_HOUR:
+        # cache.add sets the TTL once, incr keeps it, so every counter expires.
+        counters = [
+            (f'password-link:{registration_number}', 60 * 60, settings.PASSWORD_LINK_MAX_PER_HOUR),
+            (f'password-link-day:{registration_number}', 60 * 60 * 24, settings.PASSWORD_LINK_MAX_PER_DAY),
+            ('password-link-global', 60 * 60, settings.PASSWORD_LINK_GLOBAL_MAX_PER_HOUR),
+        ]
+        over_limit = False
+        for key, timeout, maximum in counters:
+            cache.add(key, 0, timeout)
+            if cache.incr(key) > maximum:
+                over_limit = True
+        if over_limit:
             return
 
         path = reverse('password_reset_confirm', kwargs={
             'uidb64': urlsafe_base64_encode(force_bytes(account.pk)),
             'token': token_generator.make_token(account),
         })
-        account.send_password_link_email(request.build_absolute_uri(path))
+        if settings.PROJECT_DOMAIN:
+            url = f'https://{settings.PROJECT_DOMAIN}{path}'
+        else:
+            url = request.build_absolute_uri(path)
+        try:
+            account.send_password_link_email(url)
+        except Exception:
+            # Same response as for an unknown number, so a failure does not reveal that the number exists.
+            logger.exception('Sending the password link e-mail to %s failed.', registration_number)
 
 
 class PaymentPeriodForm(forms.ModelForm):
