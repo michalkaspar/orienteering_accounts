@@ -1,16 +1,17 @@
-from decimal import Decimal
+import typing
+from datetime import date
+from decimal import Decimal, InvalidOperation
 
 from crispy_forms.helper import FormHelper
 from crispy_forms.layout import Layout, ButtonHolder, Submit
 from django import forms
-from datetime import date
-
-from django.core.exceptions import ValidationError
-from django.forms import modelformset_factory
+from django.db import transaction
+from django.utils.translation import gettext_lazy as _
 
 from orienteering_accounts.account.models import Account, Transaction
-from orienteering_accounts.entry.models import Entry
-from orienteering_accounts.event.models import Event
+from orienteering_accounts.entry.models import Entry, EntryCost
+from orienteering_accounts.event.models import Event, SharedCost
+from orienteering_accounts.event.settlement import Settlement
 
 
 class EventForm(forms.ModelForm):
@@ -50,122 +51,142 @@ class EventForm(forms.ModelForm):
         labels = {'handled': 'Zpracovávat v ISu', 'leader': 'Vedoucí'}
 
 
-class EntryBillForm(forms.ModelForm):
+class EventKindForm(forms.ModelForm):
 
     class Meta:
-        model = Entry
-        fields = ('debt', 'other_debt', 'debt_note')
+        model = Event
+        fields = ('kind_override',)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['other_debt'].required = False
-        if not self.is_bound:
-            if self.instance.debt is not None:
-                self.initial['debt'] = self.instance.debt
-            else:
-                self.initial['debt'] = self.instance.debt_init
+        self.fields['kind_override'].choices = Event.Kind.choices
+        self.fields['kind_override'].widget.attrs['class'] = 'form-select'
+        self.initial['kind_override'] = self.instance.kind
 
-                if not self.instance.services_only and not (self.instance.event.is_stage or self.instance.event.is_multi_stage) and self.instance.event.did_not_start(self.instance.account.registration_number):
-                    self.initial['debt_note'] = 'Neúčast na závodě.'
+    def clean_kind_override(self):
+        kind = self.cleaned_data['kind_override']
+        return '' if kind == self.instance.kind_from_oris else kind
 
-            if not self.instance.other_debt:
-                self.initial['other_debt'] = Decimal(0)
 
-    def clean_debt_note(self):
-        other_debt = self.cleaned_data.get('other_debt')
-        debt_note = self.cleaned_data['debt_note']
-        if other_debt and not debt_note:
-            raise ValidationError("Je nutné vyplnit poznámku, pokud jsou vyplněny další náklady.")
+class EntryCheckboxes(forms.ModelMultipleChoiceField):
+    widget = forms.CheckboxSelectMultiple
 
-        return debt_note
+    def label_from_instance(self, entry: Entry) -> str:
+        return entry.account.full_name
 
-    def _save_additional_services_transactions(self, entry):
-        services_sum = entry.additional_services_cost_sum
-        service_transactions = entry.transactions.filter(
-            purpose=Transaction.TransactionPurpose.ENTRY_OTHER,
-            account=entry.account,
-            author_name="System"
+
+class SharedCostForm(forms.ModelForm):
+    entries = EntryCheckboxes(
+        queryset=Entry.objects.none(), label=_('Koho se to týká'),
+        error_messages={'required': _('Vyber aspoň jednoho člověka.')},
+    )
+
+    class Meta:
+        model = SharedCost
+        fields = ('kind', 'name', 'total', 'contribution', 'fixed_amount', 'nights', 'is_in_beds', 'entries')
+
+    def __init__(self, *args, entries, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['entries'].queryset = entries
+        self.fields['kind'].choices = SharedCost.Kind.choices
+        self.fields['total'].min_value = 0
+        # Fields hidden for the other kinds of costs come empty
+        self.fields['nights'].required = False
+        for name in ('kind', 'name', 'total', 'contribution', 'fixed_amount', 'nights'):
+            widget = self.fields[name].widget
+            widget.attrs['class'] = 'form-select' if isinstance(widget, forms.Select) else 'form-control'
+
+    def clean_nights(self):
+        return self.cleaned_data['nights'] or 1
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if cleaned_data.get('kind') == SharedCost.Kind.FOOD:
+            cleaned_data['contribution'] = SharedCost.Contribution.RULES
+        elif cleaned_data.get('contribution') == SharedCost.Contribution.FIXED and cleaned_data.get('fixed_amount') is None:
+            self.add_error('fixed_amount', _('Doplň částku.'))
+        return cleaned_data
+
+
+SharedCostFormSet = forms.inlineformset_factory(Event, SharedCost, form=SharedCostForm, extra=0, can_delete=True)
+
+
+class SettlementForm:
+    """
+    Everything the leader fills in on the page of the bills: kind of the race, shared costs, contributions of the club
+    changed for one person and notes. The amounts themselves are counted in Settlement.
+    """
+
+    def __init__(self, event: Event, data=None):
+        self.event = event
+        self.data = data
+        entries = event.entries.select_related('account').order_by('account__last_name', 'account__first_name', 'pk')
+        self.entry_ids = [entry.pk for entry in entries]
+        self.kind_form = EventKindForm(data, instance=event)
+        self.costs = SharedCostFormSet(
+            data, instance=event, prefix='costs', form_kwargs={'entries': entries},
+            queryset=event.shared_costs.prefetch_related('entries'),
         )
 
-        if services_sum and not entry.debt:
-            # Zero debt waives the additional services as well
-            service_transactions.delete()
-            return
+    def is_valid(self) -> bool:
+        return all([self.kind_form.is_valid(), self.costs.is_valid()])
 
-        services = Entry.aggregate_additional_services_by_id(entry.additional_services)
-        reduced = entry.debt < services_sum
-        paid_services = [service for service in services.values() if service['total_fee']]
-        # Debt lower than the services sum is split among the services proportionally
-        remaining = entry.event.to_czk(entry.debt)
-        unused = list(service_transactions.order_by('id'))
+    @staticmethod
+    def get_key(form: SharedCostForm) -> str:
+        return form.prefix
 
-        for service in services.values():
-            if not reduced or not service['total_fee']:
-                amount = entry.event.to_czk(service['total_fee'])
-            elif service is paid_services[-1]:
-                # Last service takes the rounding remainder
-                amount = remaining
-            else:
-                amount = entry.event.to_czk(service['total_fee'] * entry.debt / services_sum)
-                remaining -= amount
+    def _get_shared_costs(self):
+        """Also with a form that is not finished yet, then only the correct costs are counted."""
+        for form in self.costs.forms:
+            if self.data is None:
+                yield self.get_key(form), form.instance, {entry.pk for entry in form.instance.entries.all()}
+            elif form.is_valid() and not form.cleaned_data.get('DELETE'):
+                if form.cleaned_data:
+                    yield self.get_key(form), form.instance, {entry.pk for entry in form.cleaned_data['entries']}
 
-            transaction = next((t for t in unused if t.note == service['name']), None)
-            if transaction:
-                unused.remove(transaction)
-                transaction.amount = -amount
-                transaction.is_future = False
-                transaction.save(update_fields=['amount', 'is_future'])
-            else:
-                # Case when the service was waived by zero debt before
-                entry.transactions.create(
-                    account=entry.account,
-                    amount=-amount,
-                    purpose=Transaction.TransactionPurpose.ENTRY_OTHER,
-                    author_name="System",
-                    note=service['name'],
-                    is_future=False
-                )
+    def _get_saved_overrides(self) -> dict:
+        keys = {form.instance.pk: self.get_key(form) for form in self.costs.forms}
+        return {
+            (cost.entry_id, keys[cost.shared_cost_id] if cost.shared_cost_id else cost.key): cost.club_amount
+            for cost in EntryCost.objects.filter(entry__event=self.event, is_manual=True)
+            if not cost.shared_cost_id or cost.shared_cost_id in keys
+        }
 
-        service_transactions.filter(pk__in=[t.pk for t in unused]).update(
-            is_future=False
-        )
+    def _get_posted_overrides(self) -> dict:
+        """An amount differs from the one counted by the rules (field rule-…) only when the leader has changed it."""
+        overrides = {}
+        for name, value in self.data.items():
+            prefix, _separator, rest = name.partition('__')
+            if prefix != 'club':
+                continue
+            entry_id, _separator, key = rest.partition('__')
+            amount, rule = self._parse_amount(value), self._parse_amount(self.data.get(f'rule__{rest}'))
+            if entry_id.isdigit() and amount is not None and amount != rule:
+                overrides[int(entry_id), key] = amount
+        return overrides
 
-    def save(self, *args, **kwargs):
-        entry = super().save(*args, **kwargs)
-        entry.transactions.update_or_create(
-            purpose=Transaction.TransactionPurpose.ENTRY,
-            account=entry.account,
-            defaults=dict(
-                amount=-entry.event.to_czk(max(entry.debt - entry.additional_services_cost_sum, Decimal(0))),
-                is_future=False,
-                author_name=entry.event.leader.full_name if entry.event.leader else ''
-            ),
-        )
-        if entry.other_debt and entry.other_debt > Decimal(0):
-            # Additional services have the same purpose, only their author is always "System"
-            Transaction.objects.exclude(author_name="System").update_or_create(
-                origin_entry=entry,
-                purpose=Transaction.TransactionPurpose.ENTRY_OTHER,
-                account=entry.account,
-                defaults=dict(
-                    amount=-entry.event.to_czk(entry.other_debt),
-                    note=entry.debt_note,
-                    author_name=entry.event.leader.full_name if entry.event.leader else ''
-                )
-            )
-        else:
-            # Case when other debt is deleted
-            entry.transactions.filter(
-                purpose=Transaction.TransactionPurpose.ENTRY_OTHER,
-                account=entry.account
-            ).exclude(
-                author_name="System"
-            ).delete()
+    @staticmethod
+    def _parse_amount(value) -> typing.Optional[Decimal]:
+        try:
+            amount = Decimal((value or '').strip())
+        except InvalidOperation:
+            return None
+        return amount.quantize(Decimal(1)) if amount.is_finite() and abs(amount) < 10 ** 7 else None
 
-        # Additional services
-        self._save_additional_services_transactions(entry)
+    def get_settlement(self) -> Settlement:
+        if self.data is None:
+            return Settlement(self.event, self._get_shared_costs(), self._get_saved_overrides())
 
-        return entry
+        self.kind_form.is_valid()  # sets the kind of the event
+        notes = {
+            entry_id: self.data[f'note__{entry_id}'].strip()[:255]
+            for entry_id in self.entry_ids if f'note__{entry_id}' in self.data
+        }
+        return Settlement(self.event, self._get_shared_costs(), self._get_posted_overrides(), notes)
 
-
-EventEntryBillFormSet = modelformset_factory(Entry, fields=['debt', 'other_debt', 'debt_note'], form=EntryBillForm, extra=0)
+    @transaction.atomic
+    def save(self, close: bool):
+        settlement = self.get_settlement()
+        self.event.save(update_fields=['kind_override'])
+        self.costs.save()
+        settlement.save(close=close or self.event.bills_solved)

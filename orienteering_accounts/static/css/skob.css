@@ -486,6 +486,81 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--skob-navy); }
     .tx-details { padding: 0.75rem 0.9rem; border: 0; }
 }
 
+/* ---------- Settlement of a race ---------- */
+
+.support { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
+.support__item { flex: 1 1 20rem; }
+.support__item--club { border-top: 3px solid var(--skob-yellow); }
+.support__item--club .balance__amount { color: var(--skob-plus); }
+.support__kinds { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; margin: 0.5rem 0 0; }
+.settlement-costs.table > thead th { background: none; }
+
+.cost { min-width: 0; }
+.cost [hidden], .cost[hidden] { display: none !important; }
+.cost__fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.9rem; }
+.cost__field { flex: 1 1 8rem; margin: 0; }
+.cost__field--small { flex: 0 1 5rem; }
+.cost__field--medium { flex-basis: 11rem; }
+.cost__field--wide { flex: 2 1 14rem; }
+.cost__field--text { flex: 4 1 22rem; }
+.cost__remove { min-height: 2.6rem; }
+.cost__beds { display: flex; align-items: center; gap: 0.6rem; margin: 0.9rem 0 0; }
+.cost__beds input { width: 1.2rem; height: 1.2rem; flex: none; }
+.cost__summary { margin: 0.9rem 0 0; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.9rem; }
+.chip input { position: absolute; opacity: 0; }
+.chip { position: relative; cursor: pointer; }
+.chip span {
+    display: block;
+    padding: 0.5rem 0.8rem;
+    border: 1px solid var(--skob-field);
+    border-radius: var(--skob-radius);
+    background: #fff;
+    color: var(--skob-navy);
+    font-weight: 600;
+}
+.chip input:checked + span { border-color: var(--skob-navy); background: var(--skob-navy); color: #fff; }
+.chip input:checked + span::before { content: "\2713\00a0"; }
+.chip input:focus-visible + span { outline: 3px solid var(--skob-yellow); outline-offset: 2px; }
+
+.settlement__name {
+    min-height: 2rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--skob-navy);
+    font: inherit;
+    font-weight: 700;
+    text-align: left;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.settlement__category { display: block; color: var(--skob-muted); font-size: 0.85rem; font-weight: 400; }
+.settlement .sum > td { background: #f8f9fb; }
+.settlement .tx-details { padding-left: 1.25rem; }
+.settlement__item {
+    display: grid;
+    grid-template-columns: minmax(11rem, 1.4fr) 10.5rem 8rem minmax(12rem, 2fr);
+    align-items: center;
+    gap: 0.4rem 1.25rem;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--skob-line);
+}
+.settlement__item label { display: flex; align-items: center; gap: 0.5rem; white-space: nowrap; }
+.settlement__item .form-control { width: 6rem; }
+.settlement__reason { color: var(--skob-muted); font-size: 0.9rem; }
+.settlement__note { display: block; max-width: 34rem; margin-top: 0.75rem; font-weight: 600; }
+.settlement__total { font-size: 1.15rem; }
+
+@media (max-width: 700px) {
+    .settlement-costs.table > :not(caption) > * > * { padding-right: 0.35rem; padding-left: 0; font-size: 0.9rem; overflow-wrap: normal; word-break: normal; }
+    .settlement__item { grid-template-columns: 1fr auto; }
+    .settlement__item > :first-child, .settlement__reason { grid-column: 1 / -1; }
+    .table-stack.settlement > tbody > tr.tx-details-row[hidden] { display: none; }
+    .table-stack.settlement > tbody > tr.tx-details-row:not([hidden]) { margin: -0.75rem 0 0.75rem; border: 1px solid var(--skob-line); border-top: 0; }
+}
+
 /* ---------- Messages and history ---------- */
 
 .messages { margin: 0 0 1.25rem; padding: 0; list-style: none; }

@@ -22,7 +22,7 @@
     {% for transaction in transactions %}
         <tr{% if transaction.is_future %} class="future"{% endif %}>
             <td class="tx-icon-cell">
-                {% if transaction.is_entry and transaction.other_debts or transaction.is_bank_transaction %}
+                {% if transaction.costs or transaction.is_entry and transaction.other_debts or transaction.is_bank_transaction %}
                     <button type="button" class="tx-expand-icon collapsed" data-bs-toggle="collapse" data-bs-target="#tx-details-{{ transaction.id }}"
                             aria-controls="tx-details-{{ transaction.id }}" aria-expanded="false" aria-label="{% trans "Podrobnosti" %}"></button>
                 {% endif %}
@@ -54,7 +54,36 @@
                 {% endifperm %}
             {% endif %}
         </tr>
-        {% if transaction.is_entry and transaction.other_debts %}
+        {% if transaction.costs %}
+            <tr class="tx-details-row">
+                <td colspan="100">
+                    <div id="tx-details-{{ transaction.id }}" class="collapse">
+                        <div class="tx-details">
+                            <table class="table settlement-costs">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">{% trans "Za co" %}</th>
+                                        <th scope="col" class="num">{% trans "Cena" %}</th>
+                                        <th scope="col" class="num">{% trans "Přispěl klub" %}</th>
+                                        <th scope="col" class="num">{% trans "Platíš ty" %}</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                {% for cost in transaction.costs %}
+                                    <tr>
+                                        <td>{{ cost.name }}</td>
+                                        <td class="num">{{ cost.price|floatformat:"0g" }} Kč</td>
+                                        <td class="num amount--plus">{{ cost.club_amount|floatformat:"0g" }} Kč</td>
+                                        <td class="num">{{ cost.member_amount|floatformat:"0g" }} Kč</td>
+                                    </tr>
+                                {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </td>
+            </tr>
+        {% elif transaction.is_entry and transaction.other_debts %}
             {# Large colspan covers the table with and without the actions column. #}
             <tr class="tx-details-row">
                 <td colspan="100">

@@ -6,6 +6,7 @@ import redis
 from django.conf import settings
 from django.core.management import BaseCommand
 
+from orienteering_accounts.account.models import Account, YearEndRanking
 from orienteering_accounts.oris.client import ORISClient
 from orienteering_accounts.oris.models import UserRanking, Gender
 from orienteering_accounts.core.utils import date as date_utils
@@ -17,6 +18,16 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument('--date', type=str, help='Date for ranking in YYYY-MM-DD format')
+
+    @staticmethod
+    def save_year_end_ranking(date_: date, ranking: typing.List[UserRanking]):
+        if (date_.month, date_.day) != (12, 31):
+            return
+        positions = {user.registration_number: user.index for user in ranking}
+        for account in Account.objects.filter(registration_number__in=positions):
+            YearEndRanking.objects.update_or_create(
+                account=account, year=date_.year, defaults={'position': positions[account.registration_number]}
+            )
 
     def handle(self, **options):
 
@@ -50,6 +61,7 @@ class Command(BaseCommand):
 
         man_ranking = ORISClient.get_ranking(gender=Gender.MALE, date_=date_)
         woman_ranking = ORISClient.get_ranking(gender=Gender.FEMALE, date_=date_)
+        self.save_year_end_ranking(date_, man_ranking + woman_ranking)
         clubs = ORISClient.get_clubs()
         club_hosting = ORISClient.get_club_hosting()
 

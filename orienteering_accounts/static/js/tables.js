@@ -6,6 +6,7 @@
  *   td[data-sort]        value to sort by when it differs from the text
  *   tr.pinned            stays at the end, e.g. a total
  *   table[data-no-search]
+ *   table[data-static]   only the cards, the page replaces the table itself
  *   .js-search-slot      where the search belongs, otherwise in .filters or above the first table
  */
 (function() {
@@ -284,7 +285,7 @@
     var tables = [];
 
     document.addEventListener('DOMContentLoaded', function() {
-        tables = Array.from(document.querySelectorAll('table.table-stack')).map(function(table) {
+        tables = Array.from(document.querySelectorAll('table.table-stack:not([data-static])')).map(function(table) {
             return new Table(table);
         });
 
