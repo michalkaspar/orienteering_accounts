@@ -304,4 +304,15 @@ CHANGELOG_ENTRIES = [
             'Nový vzhled aplikace i e-mailů podle klubového webu. Zrušené závody se neúčtují, vyúčtování čeká na výsledky v ORISu, platby z banky se párují přísněji.',
         ],
     },
+    {
+        'version': 'v0.32.0',
+        'date': date(2026, 12, 30),
+        'items': [
+            'Vedoucí závodů se přidělují sami podle pravidel (úroveň závodu a oblast). Pravidla se nastavují na stránce Události > Pravidla pro vedoucí.',
+            'Správce může členovi poslat e-mailem odkaz na nastavení hesla, heslo pak sám nezná.',
+            'Příspěvek na ubytování pro licenci B se počítá z lepšího umístění v lesním a sprintovém rankingu.',
+            'Vedoucí vidí na stránkách vyúčtování a přihlášek menu aplikace; po uložení vyúčtování se dostane zpět na závody.',
+            'Přihlášky z ORISu se stahují s klíčem klubu, aplikace už nepotřebuje osobní přihlášení člena.',
+        ],
+    },
 ]
