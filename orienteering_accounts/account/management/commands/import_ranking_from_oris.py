@@ -22,14 +22,14 @@ class Command(BaseCommand):
 
     @staticmethod
     def save_year_end_ranking(date_: date):
-        """Forest ranking, the contribution of the club to accommodation depends on it. Sprint relays use the sprint one."""
+        """The better of the forest and the sprint position, the contribution of the club to accommodation depends on it."""
         if (date_.month, date_.day) != (12, 31):
             return
-        ranking = [
-            user for gender in (Gender.MALE, Gender.FEMALE)
-            for user in ORISClient.get_ranking(gender=gender, date_=date_, rank_type=oris_choices.RANKING_FOREST)
-        ]
-        positions = {user.registration_number: user.index for user in ranking}
+        positions = {}
+        for rank_type in (oris_choices.RANKING_FOREST, oris_choices.RANKING_SPRINT):
+            for gender in (Gender.MALE, Gender.FEMALE):
+                for user in ORISClient.get_ranking(gender=gender, date_=date_, rank_type=rank_type):
+                    positions[user.registration_number] = min(user.index, positions.get(user.registration_number, user.index))
         for account in Account.objects.filter(registration_number__in=positions):
             YearEndRanking.objects.update_or_create(
                 account=account, year=date_.year, defaults={'position': positions[account.registration_number]}

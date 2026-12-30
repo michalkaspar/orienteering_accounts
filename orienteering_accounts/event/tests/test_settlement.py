@@ -374,13 +374,26 @@ class PageTestCase(SettlementTestCase):
 
 class YearEndRankingTestCase(TestCase):
 
-    def test_only_the_ranking_of_december_31_is_kept(self):
-        account = baker.make(Account, registration_number='TZL7501')
-        man = [mock.Mock(registration_number='TZL7501', index=57), mock.Mock(registration_number='ABC7501', index=1)]
-        with mock.patch(CLIENT + 'get_ranking', side_effect=lambda gender, **kwargs: man if gender == Gender.MALE else []) as get_ranking:
+    def test_better_position_of_december_31_is_kept(self):
+        accounts = [baker.make(Account, registration_number=number) for number in ('TZL7501', 'TZL7502', 'TZL7553', 'TZL7504')]
+        rankings = {
+            (oris_choices.RANKING_FOREST, Gender.MALE): {'TZL7501': 57, 'TZL7502': 140, 'ABC7501': 1},
+            (oris_choices.RANKING_SPRINT, Gender.MALE): {'TZL7501': 80, 'TZL7502': 99},
+            (oris_choices.RANKING_SPRINT, Gender.FEMALE): {'TZL7553': 12},
+        }
+
+        def get_ranking(gender, date_, rank_type):
+            return [
+                mock.Mock(registration_number=number, index=index)
+                for number, index in rankings.get((rank_type, gender), {}).items()
+            ]
+
+        with mock.patch(CLIENT + 'get_ranking', side_effect=get_ranking):
             RankingCommand.save_year_end_ranking(date(2026, 11, 30))
             self.assertFalse(YearEndRanking.objects.exists())
             for _ in range(2):
                 RankingCommand.save_year_end_ranking(date(2026, 12, 31))
-        self.assertEqual({call[1]['rank_type'] for call in get_ranking.call_args_list}, {oris_choices.RANKING_FOREST})
-        self.assertEqual(YearEndRanking.objects.values_list('account', 'year', 'position').get(), (account.pk, 2026, 57))
+        self.assertEqual(
+            set(YearEndRanking.objects.values_list('account', 'year', 'position')),
+            {(accounts[0].pk, 2026, 57), (accounts[1].pk, 2026, 99), (accounts[2].pk, 2026, 12)},
+        )
