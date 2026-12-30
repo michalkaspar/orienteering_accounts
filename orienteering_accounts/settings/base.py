@@ -146,7 +146,8 @@ REDIS_RANKING_DB_NUMBER = REDIS_DATABASE_NUMBER_OFFSET + 2
 
 REDIS_SPRINT_RELAY_RANKING_KEY = 'sprint_relay_ranking_{date}'
 REDIS_RANKING_CACHE_EXPIRATION = 60 * 60 * 24 * 180 # 6 months in seconds
-REDIS_CLUB_USER_RANKING_KEY = 'club_user_ranking'
+REDIS_CLUB_USER_RANKING_KEY = 'club_user_ranking'  # sprint
+REDIS_CLUB_USER_FOREST_RANKING_KEY = 'club_user_forest_ranking'
 
 # Caches
 

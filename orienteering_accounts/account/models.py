@@ -1134,14 +1134,16 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
                 logger.exception(f"Failed to send unregistered member email for {self.registration_number}")
 
     @property
-    def ranking(self) -> typing.Optional[UserRanking]:
+    def rankings(self) -> typing.List[typing.Tuple[str, UserRanking]]:
+        """Name and position in the forest and in the sprint ranking, only those where the member is."""
         ranking_db_client = redis.StrictRedis.from_url(
             f"{settings.REDIS_LOCATION}/{settings.REDIS_RANKING_DB_NUMBER}"
         )
-        ranking = ranking_db_client.hget(
-            settings.REDIS_CLUB_USER_RANKING_KEY, self.registration_number
-        )
-        return UserRanking(**json.loads(ranking)) if ranking else None
+        rankings = [
+            (_("Lesní ranking"), ranking_db_client.hget(settings.REDIS_CLUB_USER_FOREST_RANKING_KEY, self.registration_number)),
+            (_("Sprintový ranking"), ranking_db_client.hget(settings.REDIS_CLUB_USER_RANKING_KEY, self.registration_number)),
+        ]
+        return [(name, UserRanking(**json.loads(ranking))) for name, ranking in rankings if ranking]
 
     @property
     def race_support(self) -> typing.Optional[dict]:
