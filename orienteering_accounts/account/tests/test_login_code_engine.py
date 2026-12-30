@@ -67,6 +67,29 @@ class LoginCodeEngineTestCase(TestCase):
         login_code.discard_code(PK)
         self.assertEqual(login_code.check_code(PK, code), CodeResult.INVALID)
 
+    def test_correct_code_beyond_the_attempt_limit_is_invalid(self):
+        # A concurrent request read the code before it was discarded, so its counter is past the limit.
+        with mock.patch('orienteering_accounts.account.login_code.generate_code', return_value='1234'):
+            login_code.issue_code(PK)
+        cache.set(login_code.attempts_key(PK), 3, 600)
+        self.assertEqual(login_code.check_code(PK, '1234'), CodeResult.INVALID)
+        self.assertIsNone(cache.get(login_code.code_key(PK)))
+
+    def test_stale_read_after_discard_stays_invalid(self):
+        with mock.patch('orienteering_accounts.account.login_code.generate_code', return_value='1234'):
+            login_code.issue_code(PK)
+        with mock.patch('orienteering_accounts.account.login_code.cache.get', return_value='1234'):
+            for _ in range(3):
+                login_code.check_code(PK, '0000')
+            self.assertEqual(login_code.check_code(PK, '1234'), CodeResult.INVALID)
+
+    def test_correct_code_already_taken_by_a_concurrent_winner_is_invalid(self):
+        with mock.patch('orienteering_accounts.account.login_code.generate_code', return_value='1234'):
+            login_code.issue_code(PK)
+        cache.delete(login_code.code_key(PK))
+        with mock.patch('orienteering_accounts.account.login_code.cache.get', return_value='1234'):
+            self.assertEqual(login_code.check_code(PK, '1234'), CodeResult.INVALID)
+
     def test_mask_email(self):
         self.assertEqual(login_code.mask_email('jan.novak@seznam.cz'), 'j***@seznam.cz')
         self.assertEqual(login_code.mask_email('a@b.cz'), 'a***@b.cz')

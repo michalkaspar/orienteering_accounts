@@ -57,8 +57,9 @@ def issue_code(account_pk):
         raise TooManyCodes()
     code = generate_code()
     timeout = settings.LOGIN_CODE_VALID_SECONDS
-    cache.set(code_key(account_pk), code, timeout)
+    # Attempts first: a check that sees the new code must also see its fresh counter.
     cache.set(attempts_key(account_pk), 0, timeout)
+    cache.set(code_key(account_pk), code, timeout)
     return code
 
 
@@ -67,15 +68,19 @@ def check_code(account_pk, submitted):
     code = cache.get(code_key(account_pk))
     if code is None:
         return CodeResult.INVALID
-    cache.add(attempts_key(account_pk), 0, settings.LOGIN_CODE_VALID_SECONDS)
     try:
         attempts = cache.incr(attempts_key(account_pk))
     except ValueError:
-        # The code expired meanwhile.
+        # The code was discarded or expired meanwhile: fail closed.
+        return CodeResult.INVALID
+    if attempts > settings.LOGIN_CODE_MAX_ATTEMPTS:
+        discard_code(account_pk)
         return CodeResult.INVALID
     if hmac.compare_digest(code.encode(), str(submitted).encode()):
-        discard_code(account_pk)
-        return CodeResult.OK
+        # Only the request that deletes the code wins, so a code works once even when checks run in parallel.
+        won = cache.delete(code_key(account_pk))
+        cache.delete(attempts_key(account_pk))
+        return CodeResult.OK if won else CodeResult.INVALID
     if attempts >= settings.LOGIN_CODE_MAX_ATTEMPTS:
         discard_code(account_pk)
         return CodeResult.INVALID
