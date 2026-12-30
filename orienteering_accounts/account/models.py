@@ -891,6 +891,17 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
         except Exception:
             logger.exception(f"Failed to send partial membership payment email for {self.registration_number}")
 
+    def send_password_link_email(self, url: str) -> None:
+        context = {"account": self, "url": url}
+
+        html_content = render_to_string("emails/password_link.html", context)
+
+        email_utils.send_email(
+            recipient_list=self.email_recipients,
+            subject=f"Nastavení hesla do IS - {self.full_name} {self.registration_number}",
+            html_content=html_content,
+        )
+
     def get_absolute_url(self):
         return reverse("accounts:detail", args=[self.pk])
 

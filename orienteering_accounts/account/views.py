@@ -6,6 +6,7 @@ import jwt
 
 from django import forms
 from django.conf import settings
+from django.contrib.messages.views import SuccessMessageMixin
 from django.contrib.auth.forms import PasswordChangeForm, SetPasswordForm
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.contenttypes.models import ContentType
@@ -13,7 +14,7 @@ from django.core.files.base import ContentFile
 from django.db import transaction
 from django.http import HttpResponseRedirect, HttpResponse, Http404
 from django.shortcuts import get_object_or_404
-from django.urls import reverse
+from django.urls import reverse, reverse_lazy
 from django.utils.decorators import method_decorator
 from django.views.generic.edit import FormView
 from django.views import View
@@ -32,9 +33,10 @@ from orienteering_accounts.account.membership_check import get_membership_check
 from orienteering_accounts.account.models import Role
 
 
-from django.contrib.auth.views import LoginView, PasswordChangeView
+from django.contrib.auth.views import LoginView, PasswordChangeView, PasswordResetView, PasswordResetDoneView, \
+    PasswordResetConfirmView
 
-from orienteering_accounts.account.forms import LoginForm
+from orienteering_accounts.account.forms import LoginForm, PasswordLinkRequestForm
 from orienteering_accounts.core.mixins import PermissionsRequiredMixin
 from orienteering_accounts.core.models import ChangeLog
 
@@ -116,6 +118,22 @@ class AccountLoginView(LoginView):
         if not any(perm(user) for perm in perms.account_view_perms):
             return reverse('accounts:transactions', args=[user.key])
         return super().get_success_url()
+
+
+class PasswordLinkRequestView(PasswordResetView):
+    form_class = PasswordLinkRequestForm
+    template_name = 'registration/password_link_request.html'
+    success_url = reverse_lazy('password_reset_done')
+
+
+class PasswordLinkSentView(PasswordResetDoneView):
+    template_name = 'registration/password_link_sent.html'
+
+
+class PasswordLinkConfirmView(SuccessMessageMixin, PasswordResetConfirmView):
+    template_name = 'registration/password_link_confirm.html'
+    success_url = reverse_lazy('login')
+    success_message = _('Heslo bylo nastaveno. Můžete se přihlásit.')
 
 
 class AccountListView(LoginRequiredMixin, PermissionsRequiredMixin, FilterView):

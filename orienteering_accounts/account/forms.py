@@ -1,11 +1,16 @@
 from decimal import Decimal
 
 from django import forms
+from django.conf import settings
+from django.core.cache import cache
 from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm, SetPasswordForm
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
 from django.forms import ModelForm
+from django.urls import reverse
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 from django.utils.translation import ugettext_lazy as _
 
 from orienteering_accounts.account.models import Transaction, Role, Permission, Account, PaymentPeriod, MembershipSeason, \
@@ -23,6 +28,33 @@ class LoginForm(AuthenticationForm):
             'class': 'form-control',
             'placeholder': _('Heslo')
         })
+
+
+class PasswordLinkRequestForm(forms.Form):
+    registration_number = forms.CharField(
+        label=_('Registrační číslo'),
+        widget=forms.TextInput(attrs={'class': 'form-control', 'autofocus': True}),
+    )
+
+    def clean_registration_number(self):
+        return self.cleaned_data['registration_number'].strip().upper()
+
+    def save(self, request, use_https, token_generator, **kwargs):
+        registration_number = self.cleaned_data['registration_number']
+        account = Account.objects.filter(registration_number=registration_number).first()
+        if account is None or not account.email:
+            return
+
+        key = f'password-link:{registration_number}'
+        cache.add(key, 0, 60 * 60)
+        if cache.incr(key) > settings.PASSWORD_LINK_MAX_PER_HOUR:
+            return
+
+        path = reverse('password_reset_confirm', kwargs={
+            'uidb64': urlsafe_base64_encode(force_bytes(account.pk)),
+            'token': token_generator.make_token(account),
+        })
+        account.send_password_link_email(request.build_absolute_uri(path))
 
 
 class PaymentPeriodForm(forms.ModelForm):
