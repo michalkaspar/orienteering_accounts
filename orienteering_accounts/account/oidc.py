@@ -44,3 +44,9 @@ class AccountOAuth2Validator(OAuth2Validator):
             if created + timedelta(seconds=lifetime) < timezone.now():
                 return False
         return request.user.is_active
+
+    def validate_bearer_token(self, token, scopes, request):
+        # The access token's user is loaded through the base manager, so a deactivated account still resolves.
+        if not super().validate_bearer_token(token, scopes, request):
+            return False
+        return request.user.is_active

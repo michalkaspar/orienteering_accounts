@@ -8,3 +8,5 @@ class AccountConfig(AppConfig):
     def ready(self):
         # Import signals to register them
         import orienteering_accounts.account.signals
+        # Import checks to register them
+        import orienteering_accounts.account.checks

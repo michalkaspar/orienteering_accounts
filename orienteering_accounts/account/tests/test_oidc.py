@@ -186,6 +186,13 @@ class OidcTestCase(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json()['error'], 'invalid_grant')
 
+    def test_access_token_is_refused_after_deactivation(self):
+        tokens = self._login_flow()
+        self.assertEqual(self._userinfo(tokens['access_token']).status_code, 200)
+        self.account.is_active = False
+        self.account.save()
+        self.assertEqual(self._userinfo(tokens['access_token']).status_code, 401)
+
     def test_management_urls_are_not_exposed(self):
         self.client.force_login(self.account)
         self.assertEqual(self.client.get('/o/applications/').status_code, 404)
