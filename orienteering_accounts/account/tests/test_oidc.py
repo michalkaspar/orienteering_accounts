@@ -11,6 +11,8 @@ from django.utils import timezone
 from model_bakery import baker
 from oauth2_provider.models import Application, RefreshToken
 
+from orienteering_accounts.account.models import Account
+
 REDIRECT_URI = 'https://web.example/cb'
 CLIENT_SECRET = 'test-client-secret'
 
@@ -192,6 +194,28 @@ class OidcTestCase(TestCase):
         self.account.is_active = False
         self.account.save()
         self.assertEqual(self._userinfo(tokens['access_token']).status_code, 401)
+
+    def test_code_is_refused_when_the_account_was_deactivated_after_authorization(self):
+        self.client.force_login(self.account)
+        response = self.client.get('/o/authorize/', {
+            'response_type': 'code',
+            'client_id': self.application.client_id,
+            'redirect_uri': REDIRECT_URI,
+            'scope': 'openid profile email',
+        })
+        code = parse_qs(urlparse(response['Location']).query)['code'][0]
+        Account.all_objects.filter(pk=self.account.pk).update(is_active=False)
+
+        response = self.client.post('/o/token/', {
+            'grant_type': 'authorization_code',
+            'code': code,
+            'redirect_uri': REDIRECT_URI,
+            'client_id': self.application.client_id,
+            'client_secret': CLIENT_SECRET,
+        })
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(response.json()['error'], 'invalid_grant')
 
     def test_jwks_document_is_served(self):
         response = self.client.get('/o/.well-known/jwks.json')

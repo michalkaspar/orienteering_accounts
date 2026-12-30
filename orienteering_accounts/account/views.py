@@ -38,6 +38,7 @@ from django.contrib.auth.views import LoginView, PasswordChangeView, PasswordRes
     PasswordResetConfirmView
 
 from orienteering_accounts.account.forms import LoginForm, PasswordLinkRequestForm
+from orienteering_accounts.account.tokens import password_link_token_generator
 from orienteering_accounts.core.mixins import PermissionsRequiredMixin, has_any_permission
 from orienteering_accounts.core.models import ChangeLog
 
@@ -123,6 +124,7 @@ class AccountLoginView(LoginView):
 
 class PasswordLinkRequestView(PasswordResetView):
     form_class = PasswordLinkRequestForm
+    token_generator = password_link_token_generator
     template_name = 'registration/password_link_request.html'
     success_url = reverse_lazy('password_reset_done')
 
@@ -140,6 +142,7 @@ class PasswordLinkConfirmView(SuccessMessageMixin, PasswordResetConfirmView):
     template_name = 'registration/password_link_confirm.html'
     success_url = reverse_lazy('login')
     success_message = _('Heslo je nastavené. Teď se můžeš přihlásit.')
+    token_generator = password_link_token_generator
 
     def form_valid(self, form):
         response = super().form_valid(form)

@@ -32,6 +32,12 @@ class AccountOAuth2Validator(OAuth2Validator):
             claims["role"] = account.role.name
         return claims
 
+    def validate_code(self, client_id, code, client, request, *args, **kwargs):
+        # The grant's user is loaded through the base manager, so a deactivated account still resolves.
+        if not super().validate_code(client_id, code, client, request, *args, **kwargs):
+            return False
+        return request.user.is_active
+
     def validate_refresh_token(self, refresh_token, client, request, *args, **kwargs):
         # The token's user is loaded through the base manager, so a deactivated account still resolves.
         if not super().validate_refresh_token(refresh_token, client, request, *args, **kwargs):

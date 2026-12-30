@@ -198,7 +198,11 @@ e-mail address of the member is never sent. `email_verified` is not sent.
 - When a password is set, whether by the member through the e-mail link or by an
   administrator in the IS, all OAuth tokens of that account (access, refresh
   and ID tokens) and its unexchanged authorization codes are deleted. The member
-  is signed out of WordPress at the next token refresh, not immediately.
+  is signed out of WordPress at the next token refresh, not immediately, and only
+  if the WordPress plugin refreshes tokens at all. Check that the installed
+  plugin version supports refresh tokens and that the option is turned on.
+  Without it a password change does not sign the member out: the WordPress
+  session runs until WordPress itself ends it.
   Tokens of other accounts, including the administrator's, are not touched.
 - Old tokens stay in the database until they are purged. Schedule
   `python manage.py cleartokens` to run daily (cron or the platform scheduler).

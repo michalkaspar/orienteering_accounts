@@ -48,6 +48,44 @@ class PasswordLinkTestCase(TestCase):
         self.request_link()
         self.assertIn(self.link_from_mail(), mail.outbox[0].body)
 
+    def test_link_stops_working_when_an_address_of_the_account_changes(self):
+        for field in ('email', 'email2'):
+            with self.subTest(field=field):
+                mail.outbox.clear()
+                cache.clear()
+                self.request_link()
+                link = self.link_from_mail()
+
+                setattr(self.account, field, 'novy@example.com')
+                self.account.save()
+
+                response = self.client.get(link, follow=True)
+                self.assertFalse(response.context['validlink'])
+
+    def test_link_still_works_when_nothing_about_the_account_changed(self):
+        self.request_link()
+
+        response = self.client.get(self.link_from_mail(), follow=True)
+
+        self.assertTrue(response.context['validlink'])
+
+    def test_cache_failure_gets_the_same_response_as_an_unknown_number(self):
+        unknown = self.request_link('XXX0000')
+
+        with mock.patch('orienteering_accounts.account.forms.cache.add', side_effect=ConnectionError('redis down')):
+            known = self.request_link()
+
+        self.assertEqual((known.status_code, known.url), (unknown.status_code, unknown.url))
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_cache_failure_while_giving_counters_back_does_not_fail(self):
+        with mock.patch(
+            'orienteering_accounts.account.models.Account.send_password_link_email', side_effect=Exception('smtp down'),
+        ), mock.patch('orienteering_accounts.account.forms.cache.decr', side_effect=ConnectionError('redis down')):
+            response = self.request_link()
+
+        self.assertEqual(response.status_code, 302)
+
     def test_link_goes_to_both_addresses(self):
         self.account.email2 = 'matka@example.com'
         self.account.save()
