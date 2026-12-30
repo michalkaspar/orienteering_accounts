@@ -23,7 +23,7 @@ class Command(BaseCommand):
         name = options['name']
         redirect_uri = options['redirect_uri']
 
-        app = Application.objects.filter(name=name).first()
+        app = Application.objects.filter(name=name).order_by('pk').first()
         created = app is None
         secret = None
 
