@@ -1,0 +1,38 @@
+{% load i18n %}
+<fieldset class="panel cost" data-cost="{{ form.prefix }}">
+    <legend class="visually-hidden">{% trans "Společný náklad" %}</legend>
+    {{ form.id }}
+    <div class="cost__delete" hidden>{% if form.DELETE %}{{ form.DELETE }}{% endif %}</div>
+    <div class="cost__fields">
+        <div class="cost__field">
+            <label class="form-label" for="{{ form.kind.id_for_label }}">{{ form.kind.label }}</label>{{ form.kind }}
+        </div>
+        <div class="cost__field cost__field--wide">
+            <label class="form-label" for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>{{ form.name }}
+        </div>
+        <div class="cost__field">
+            <label class="form-label" for="{{ form.total.id_for_label }}">{{ form.total.label }}</label>{{ form.total }}
+            {% for error in form.total.errors %}<span class="u-color-danger">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="cost__field cost__field--medium" data-not-for="FOOD">
+            <label class="form-label" for="{{ form.contribution.id_for_label }}">{{ form.contribution.label }}</label>{{ form.contribution }}
+        </div>
+        <div class="cost__field" data-only-contribution="FIXED">
+            <label class="form-label" for="{{ form.fixed_amount.id_for_label }}">{{ form.fixed_amount.label }}</label>{{ form.fixed_amount }}
+            {% for error in form.fixed_amount.errors %}<span class="u-color-danger">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="cost__field cost__field--small" data-only-for="ACCOMMODATION">
+            <label class="form-label" for="{{ form.nights.id_for_label }}">{{ form.nights.label }}</label>{{ form.nights }}
+            {% for error in form.nights.errors %}<span class="u-color-danger">{{ error }}</span>{% endfor %}
+        </div>
+        <button type="button" class="btn btn-secondary cost__remove">{% trans "Odebrat" %}</button>
+    </div>
+    <div class="chips" role="group" aria-label="{{ form.entries.label }}">
+        {% for checkbox in form.entries %}
+            <label class="chip">{{ checkbox.tag }}<span>{{ checkbox.choice_label }}</span></label>
+        {% endfor %}
+    </div>
+    {% for error in form.entries.errors %}<p class="u-color-danger">{{ error }}</p>{% endfor %}
+    <label class="cost__beds" data-only-for="ACCOMMODATION">{{ form.is_in_beds }} {{ form.is_in_beds.label }}</label>
+    <p class="cost__summary" aria-live="polite"></p>
+</fieldset>

@@ -22,6 +22,7 @@
                     <a class="dropdown-item" href="{% url "accounts:list" %}">{% trans "Účty" %}</a>
                     <a class="dropdown-item" href="{% url "accounts:clubroom_chip_list" %}">{% trans "Čipy" %}</a>
                     <a class="dropdown-item" href="{% url "accounts:membership_check" %}">{% trans "Kontrola členů" %}</a>
+                    <a class="dropdown-item" href="{% url "accounts:race_support" %}">{% trans "Příspěvky klubu na závody" %}</a>
                   {% endifperm %}
                   {% ifperm view_role %}
                     <a class="dropdown-item" href="{% url "accounts:role:list" %}">{% trans "Role" %}</a>

@@ -23,16 +23,13 @@ class LeaderKeyTestCase(TestCase):
     def _preview_url(self, key, event=None):
         return reverse('events:entries_preview', args=[(event or self.event).pk, key])
 
-    def _post_data(self, debt='1'):
+    def _post_data(self):
         return {
-            'form-TOTAL_FORMS': '1',
-            'form-INITIAL_FORMS': '1',
-            'form-MIN_NUM_FORMS': '0',
-            'form-MAX_NUM_FORMS': '1000',
-            'form-0-id': str(self.entry.pk),
-            'form-0-debt': debt,
-            'form-0-other_debt': '',
-            'form-0-debt_note': '',
+            'kind_override': 'B',
+            'costs-TOTAL_FORMS': '0',
+            'costs-INITIAL_FORMS': '0',
+            f'club__{self.entry.pk}__fee': '199',
+            f'rule__{self.entry.pk}__fee': '0',
         }
 
     def _assert_nothing_changed(self):
@@ -52,7 +49,8 @@ class LeaderKeyTestCase(TestCase):
         self._assert_nothing_changed()
 
     def test_post_with_event_leaders_key_saves(self):
-        response = self.client.post(self._bills_url(self.leader.leader_key), self._post_data())
+        with mock.patch('orienteering_accounts.event.models.ORISClient.get_event_results', return_value={}):
+            response = self.client.post(self._bills_url(self.leader.leader_key), self._post_data())
         self.assertEqual(response.status_code, 302)
         self.event.refresh_from_db()
         self.assertTrue(self.event.bills_solved)

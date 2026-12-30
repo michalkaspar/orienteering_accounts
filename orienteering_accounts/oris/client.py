@@ -352,8 +352,9 @@ class ORISClient:
         return cls.get_club_members(club_key=club_key).get(int(user_id))
 
     @classmethod
-    def get_ranking(cls, gender: Gender, date_: typing.Optional[date], sport: int = oris_choices.SPORT_OB) -> typing.List[UserRanking]:
-        url = f'{settings.ORIS_URL}ranking_export?date={date_.isoformat()}&sport={sport}&gender={gender}&ranktype=8&csv=1'
+    def get_ranking(cls, gender: Gender, date_: typing.Optional[date], sport: int = oris_choices.SPORT_OB,
+                    rank_type: int = oris_choices.RANKING_SPRINT) -> typing.List[UserRanking]:
+        url = f'{settings.ORIS_URL}ranking_export?date={date_.isoformat()}&sport={sport}&gender={gender}&ranktype={rank_type}&csv=1'
 
         response = cls.request_with_retry(requests.get, url)
         response.raise_for_status()

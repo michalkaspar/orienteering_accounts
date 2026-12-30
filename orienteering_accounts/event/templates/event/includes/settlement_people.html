@@ -1,0 +1,71 @@
+{% load i18n %}
+<div class="table-responsive">
+<table class="table table-stack settlement" data-static>
+    <thead>
+    <tr>
+        <th scope="col">{% trans "Jméno" %}</th>
+        <th scope="col" class="num">{% trans "Startovné" %}</th>
+        <th scope="col" class="num">{% trans "Doprava" %}</th>
+        <th scope="col" class="num">{% trans "Ubytování" %}</th>
+        <th scope="col" class="num">{% trans "Strava" %}</th>
+        <th scope="col" class="num">{% trans "Jiné" %}</th>
+        <th scope="col" class="num">{% trans "Hradí klub" %}</th>
+        <th scope="col" class="num">{% trans "Zaplatí člen" %}</th>
+    </tr>
+    </thead>
+    <tbody>
+    {% for person in settlement.people %}
+    <tr>
+        <td class="card-title">
+            <button type="button" class="settlement__name" aria-expanded="false" aria-controls="person-{{ person.entry.pk }}">{{ person.entry.account.full_name }}</button>
+            <span class="settlement__category">{{ person.entry.category_name|default:"-" }}{% if person.did_not_start %}, {% trans "nestartoval" %}{% endif %}</span>
+        </td>
+        {% for price in person.prices_by_kind %}
+        <td class="num" data-label="{% if forloop.counter == 1 %}{% trans "Startovné" %}{% elif forloop.counter == 2 %}{% trans "Doprava" %}{% elif forloop.counter == 3 %}{% trans "Ubytování" %}{% elif forloop.counter == 4 %}{% trans "Strava" %}{% else %}{% trans "Jiné" %}{% endif %}">{% if price %}{{ price|floatformat:"0g" }} Kč{% else %}–{% endif %}</td>
+        {% endfor %}
+        <td class="num strong amount--plus" data-label="{% trans "Hradí klub" %}">{{ person.club|floatformat:"0g" }} Kč</td>
+        <td class="num strong" data-label="{% trans "Zaplatí člen" %}">{{ person.member|floatformat:"0g" }} Kč</td>
+    </tr>
+    <tr class="tx-details-row" id="person-{{ person.entry.pk }}" hidden>
+        <td colspan="8">
+            <div class="tx-details">
+                {% for item in person.items %}
+                <div class="settlement__item">
+                    <div><strong>{{ item.name }}</strong> <span class="text-nowrap">{{ item.price|floatformat:"0g" }} Kč</span></div>
+                    {% if item.is_editable %}
+                    <label>{% trans "Klub Kč" %}
+                        <input class="form-control" type="number" min="0" max="{{ item.price|floatformat:"0" }}" step="1"
+                               name="club__{{ person.entry.pk }}__{{ item.key }}" value="{{ item.club|floatformat:"0" }}">
+                    </label>
+                    <input type="hidden" name="rule__{{ person.entry.pk }}__{{ item.key }}" value="{{ item.rule|floatformat:"0" }}">
+                    {% else %}<span class="text-muted">{% trans "Klub 0 Kč" %}</span>{% endif %}
+                    <span class="text-nowrap">{% trans "Člen" %} <strong>{{ item.member|floatformat:"0g" }} Kč</strong></span>
+                    <span class="settlement__reason">{% if item.is_manual %}
+                        <button type="button" class="btn btn-secondary btn-sm settlement__reset">{% trans "Změněno ručně, vrátit výpočet" %}</button>
+                    {% else %}{{ item.reason }}{% endif %}</span>
+                </div>
+                {% endfor %}
+                <label class="settlement__note">{% trans "Poznámka pro člena" %}
+                    <input class="form-control" type="text" maxlength="255" name="note__{{ person.entry.pk }}" value="{{ person.note }}">
+                </label>
+            </div>
+        </td>
+    </tr>
+    {% empty %}
+    <tr><td class="empty" colspan="8">{% trans "Na závod není nikdo přihlášený." %}</td></tr>
+    {% endfor %}
+    {% if settlement.people %}
+    <tr class="sum">
+        <td class="card-title strong">{% trans "Celkem" %}</td>
+        {% for price in settlement.prices_by_kind %}
+        <td class="num strong" data-label="{% if forloop.counter == 1 %}{% trans "Startovné" %}{% elif forloop.counter == 2 %}{% trans "Doprava" %}{% elif forloop.counter == 3 %}{% trans "Ubytování" %}{% elif forloop.counter == 4 %}{% trans "Strava" %}{% else %}{% trans "Jiné" %}{% endif %}">{% if price %}{{ price|floatformat:"0g" }} Kč{% else %}–{% endif %}</td>
+        {% endfor %}
+        <td class="num strong amount--plus" data-label="{% trans "Hradí klub" %}">{{ settlement.club|floatformat:"0g" }} Kč</td>
+        <td class="num strong" data-label="{% trans "Zaplatí člen" %}">{{ settlement.member|floatformat:"0g" }} Kč</td>
+    </tr>
+    {% endif %}
+    </tbody>
+</table>
+</div>
+<p class="settlement__total">{% trans "Celkem" %} <strong>{{ settlement.price|floatformat:"0g" }} Kč</strong> = {% trans "klub" %} <strong class="amount--plus">{{ settlement.club|floatformat:"0g" }} Kč</strong> + {% trans "členové" %} <strong>{{ settlement.member|floatformat:"0g" }} Kč</strong></p>
+{% for entry_id, key, amount in settlement.waiting_overrides %}<input type="hidden" name="club__{{ entry_id }}__{{ key }}" value="{{ amount|floatformat:"0" }}">{% endfor %}

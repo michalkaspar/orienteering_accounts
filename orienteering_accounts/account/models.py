@@ -559,6 +559,8 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
     def get_transactions_descendant(
         self, filters: Q = None
     ) -> typing.List["Transaction"]:
+        from orienteering_accounts.entry.models import EntryCost
+
         qs = self.transactions.order_by("-created")
 
         if filters:
@@ -576,6 +578,10 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
                 other_entry_transaction.origin_entry_id
             ].append(other_entry_transaction)
 
+        costs_by_entry_id = defaultdict(list)
+        for cost in EntryCost.objects.filter(entry__account=self, entry__event__bills_solved=True):
+            costs_by_entry_id[cost.entry_id].append(cost)
+
         transactions = []
 
         for transaction in qs.exclude(
@@ -584,6 +590,10 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
         ):
             transaction.other_debts = other_debts_by_origin_entry_id.get(
                 transaction.origin_entry_id, []
+            )
+            transaction.costs = (
+                costs_by_entry_id.get(transaction.origin_entry_id, [])
+                if transaction.is_entry and not transaction.is_future else []
             )
             # For ENTRY transactions with linked other debts, precompute total amount (base + others)
             if (
@@ -1125,6 +1135,47 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
             settings.REDIS_CLUB_USER_RANKING_KEY, self.registration_number
         )
         return UserRanking(**json.loads(ranking)) if ranking else None
+
+    @property
+    def race_support(self) -> typing.Optional[dict]:
+        """What the races of the last settled year cost the member and how much the club paid."""
+        from orienteering_accounts.entry.models import EntryCost
+
+        costs = EntryCost.objects.filter(entry__account=self, entry__event__bills_solved=True)
+        last_date = costs.aggregate(last=Max("entry__event__date"))["last"]
+        if not last_date:
+            return None
+
+        rows = costs.filter(entry__event__date__year=last_date.year).values("kind").annotate(
+            price=Sum("price"), club=Sum("club_amount")
+        )
+        amounts = {row["kind"]: row for row in rows}
+        kinds = [
+            {"name": label, "club": amounts[kind]["club"], "member": amounts[kind]["price"] - amounts[kind]["club"]}
+            for kind, label in EntryCost.Kind.choices if kind in amounts
+        ]
+        return {
+            "year": last_date.year,
+            "kinds": kinds,
+            "club": sum(kind["club"] for kind in kinds),
+            "member": sum(kind["member"] for kind in kinds),
+        }
+
+
+class YearEndRanking(BaseModel):
+    """
+    Position of a member in the ranking on December 31. The club contributes to accommodation by it the whole
+    next year, while the ranking in Redis is replaced every month.
+    """
+
+    account = models.ForeignKey("account.Account", on_delete=models.CASCADE, related_name="year_end_rankings")
+    year = models.PositiveSmallIntegerField()
+    position = models.PositiveIntegerField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["account", "year"], name="unique_year_end_ranking"),
+        ]
 
 
 class Transaction(BaseModel):

@@ -1,0 +1,48 @@
+{% extends "base.html" %}{% load i18n %}
+
+{% block main_content %}
+    <div class="page-header">
+        <h1>{% blocktrans %}Příspěvky klubu na závody v roce {{ year }}{% endblocktrans %}</h1>
+        {% if years|length > 1 %}
+        <div class="page-header__actions">
+            {% for other_year in years %}{% if other_year != year %}
+                <a class="btn btn-secondary" href="?year={{ other_year }}">{{ other_year }}</a>
+            {% endif %}{% endfor %}
+        </div>
+        {% endif %}
+    </div>
+    <p class="text-muted">{% trans "Počítají se jen uzavřená vyúčtování." %}</p>
+
+    <div class="table-responsive">
+    <table class="table table-stack">
+        <thead>
+        <tr>
+            <th scope="col">{% trans "Člen" %}</th>
+            {% for kind in kinds %}<th scope="col" class="num">{{ kind }}</th>{% endfor %}
+            <th scope="col" class="num">{% trans "Přispěl klub" %}</th>
+            <th scope="col" class="num">{% trans "Zaplatil sám" %}</th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for row in rows %}
+        <tr>
+            <td class="card-title strong"><a href="{% url "accounts:detail" row.account.pk %}">{{ row.account.full_name_inv }}</a></td>
+            {% for amount in row.amounts %}<td class="num">{{ amount|floatformat:"0g" }} Kč</td>{% endfor %}
+            <td class="num strong amount--plus">{{ row.club|floatformat:"0g" }} Kč</td>
+            <td class="num">{{ row.paid|floatformat:"0g" }} Kč</td>
+        </tr>
+        {% empty %}
+        <tr><td class="empty" colspan="100">{% trans "Zatím není uzavřené žádné vyúčtování." %}</td></tr>
+        {% endfor %}
+        {% if rows %}
+        <tr class="sum pinned">
+            <td class="card-title strong">{% trans "Celkem" %}</td>
+            {% for amount in totals %}<td class="num strong">{{ amount|floatformat:"0g" }} Kč</td>{% endfor %}
+            <td class="num strong amount--plus">{{ club|floatformat:"0g" }} Kč</td>
+            <td class="num strong">{{ paid|floatformat:"0g" }} Kč</td>
+        </tr>
+        {% endif %}
+        </tbody>
+    </table>
+    </div>
+{% endblock main_content %}

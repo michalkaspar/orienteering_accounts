@@ -5,6 +5,8 @@ from urllib.parse import urljoin
 
 import requests
 from django.conf import settings
+from django.core.cache import cache
+from django.core.validators import MinValueValidator
 from django.db import models, transaction
 from django.db.models import Q, QuerySet
 from django.template.loader import render_to_string
@@ -14,6 +16,7 @@ from django.utils.functional import cached_property
 from django.utils.translation import ugettext_lazy as _
 
 from orienteering_accounts.account.models import Account, Transaction
+from orienteering_accounts.core.models import BaseModel
 from orienteering_accounts.entry.models import Entry
 from orienteering_accounts.oris.client import ORISClient, ORISRateLimitExceeded
 from orienteering_accounts.core.utils import emails as email_utils
@@ -33,12 +36,20 @@ class Event(models.Model):
         BILLS_EMAIL_SENT = 'BILLS_EMAIL_SENT', _('Odeslány dluhy vedoucímu')
         BILLS_SOLVED = 'BILLS_SOLVED', _('Dluhy spočteny')
 
+    class Kind(models.TextChoices):
+        CHAMPIONSHIP = 'CHAMPIONSHIP', _('MČR')
+        A = 'A', _('Žebříček A nebo Český pohár')
+        B = 'B', _('Žebříček B, oblastní a další oficiální')
+        UNOFFICIAL = 'UNOFFICIAL', _('Zimní liga a jiný neoficiální závod')
+        MULTI_STAGE = 'MULTI_STAGE', _('Letní vícedenní')
+
     oris_id = models.PositiveIntegerField(unique=True)
     name = models.CharField(max_length=255, verbose_name=_('Název'))
     date = models.DateField()
     organizer_1 = models.JSONField()
     organizer_2 = models.JSONField(default=dict)
     region = models.CharField(max_length=50)
+    sport = models.JSONField(null=True, blank=True)
     discipline = models.JSONField()
     level = models.JSONField()
     ranking = models.DecimalField(decimal_places=2, max_digits=3, default=Decimal('0.0'))
@@ -73,6 +84,7 @@ class Event(models.Model):
     handled_disabled = models.BooleanField(default=False)
     leader = models.ForeignKey(Account, on_delete=models.SET_NULL, blank=True, null=True)
     processing_state = models.CharField(max_length=50, choices=ProcessingType.choices, default=ProcessingType.UNPROCESSED)
+    kind_override = models.CharField(max_length=20, choices=Kind.choices, blank=True, default='', verbose_name=_('Druh závodu'))
     bills_solved_at = models.DateTimeField(null=True, blank=True)
     entries_synced_at = models.DateTimeField(null=True, blank=True)
 
@@ -390,6 +402,37 @@ class Event(models.Model):
         return True if self.level and self.level.get('oris_id') in settings.ORIS_LEVELS_WITHOUT_CLUB_CONTRIBUTION else False
 
     @property
+    def kind_from_oris(self) -> 'Event.Kind':
+        level = (self.level or {}).get('oris_id')
+        if self.is_multi_stage or level in settings.ORIS_LEVELS_MULTI_STAGE:
+            return self.Kind.MULTI_STAGE
+        if self.is_without_club_contribution:
+            return self.Kind.UNOFFICIAL
+        if level in settings.ORIS_LEVELS_CHAMPIONSHIP:
+            return self.Kind.CHAMPIONSHIP
+        if level in settings.ORIS_LEVELS_A:
+            return self.Kind.A
+        return self.Kind.B
+
+    @property
+    def kind(self) -> 'Event.Kind':
+        """Decides how much the club pays, see event/settlement.py. The leader can correct what ORIS says."""
+        return self.Kind(self.kind_override) if self.kind_override else self.kind_from_oris
+
+    @property
+    def is_mtbo(self) -> bool:
+        return (self.sport or {}).get('oris_id') == oris_choices.SPORT_MTBO
+
+    @property
+    def is_foot_orienteering(self) -> bool:
+        # Races imported before the sport was stored
+        return (self.sport or {}).get('oris_id', oris_choices.SPORT_OB) == oris_choices.SPORT_OB
+
+    @property
+    def is_own_race(self) -> bool:
+        return (self.organizer_1 or {}).get('abbr') == 'TZL'
+
+    @property
     def is_relay(self):
         return True if self.discipline and self.discipline.get('oris_id') in settings.ORIS_RELAY_RACE_IDS else False
 
@@ -399,7 +442,14 @@ class Event(models.Model):
 
     @cached_property
     def results(self) -> typing.Dict[str, Result]:
-        return ORISClient.get_event_results(self.oris_id)
+        # The leader's page asks again after every change of the form
+        cache_key = settings.ORIS_RESULTS_CACHE_KEY_PATTERN.format(event_id=self.oris_id)
+        results = cache.get(cache_key)
+        if results is None:
+            results = ORISClient.get_event_results(self.oris_id)
+            if results:
+                cache.set(cache_key, results, settings.ORIS_RESULTS_CACHE_TIMEOUT)
+        return results
 
     @property
     def has_results(self) -> bool:
@@ -416,6 +466,11 @@ class Event(models.Model):
             (self.level or {}).get('oris_id') in settings.ORIS_TRAINING_LEVEL_IDS
             or (self.discipline or {}).get('oris_id') in settings.ORIS_TRAINING_DISCIPLINE_IDS
         )
+
+    @property
+    def has_bills_without_costs(self) -> bool:
+        """Bills solved before the IS recorded what the club paid."""
+        return self.bills_solved and self.entries.exists() and not self.entries.filter(costs__isnull=False).exists()
 
     @property
     def is_waiting_for_results(self) -> bool:
@@ -454,3 +509,37 @@ class Event(models.Model):
             return self.oris_club_entry_count > 0
 
         return self.entries.exists()
+
+
+class SharedCost(BaseModel):
+    """Cost of a race paid for several people at once, e.g. a bus. It is split equally among them."""
+
+    class Kind(models.TextChoices):
+        TRANSPORT = 'TRANSPORT', _('Doprava')
+        ACCOMMODATION = 'ACCOMMODATION', _('Ubytování')
+        FOOD = 'FOOD', _('Strava')
+        OTHER = 'OTHER', _('Jiné')
+
+    class Contribution(models.TextChoices):
+        RULES = 'RULES', _('Podle pravidel')
+        ALL = 'ALL', _('Všechno')
+        NONE = 'NONE', _('Nic')
+        FIXED = 'FIXED', _('Částku na osobu')
+
+    event = models.ForeignKey('event.Event', on_delete=models.CASCADE, related_name='shared_costs')
+    kind = models.CharField(max_length=20, choices=Kind.choices, verbose_name=_('Druh'))
+    name = models.CharField(max_length=255, blank=True, verbose_name=_('Popis pro členy'))
+    total = models.PositiveIntegerField(verbose_name=_('Celkem Kč'))
+    contribution = models.CharField(
+        max_length=20, choices=Contribution.choices, default=Contribution.RULES, verbose_name=_('Klub přispívá')
+    )
+    fixed_amount = models.PositiveIntegerField(null=True, blank=True, verbose_name=_('Kč na osobu'))
+    nights = models.PositiveSmallIntegerField(default=1, validators=[MinValueValidator(1)], verbose_name=_('Nocí'))
+    is_in_beds = models.BooleanField(default=True, verbose_name=_('Společné ubytování na postelích, které zajistil klub'))
+    entries = models.ManyToManyField('entry.Entry', related_name='shared_costs', verbose_name=_('Koho se to týká'))
+
+    class Meta:
+        ordering = ('pk',)
+
+    def __str__(self):
+        return self.name or self.get_kind_display()

@@ -34,6 +34,21 @@ $(function() {
 });
 </script>
 
+{% with support=account.race_support %}{% if support %}
+<div class="support">
+    <div class="panel support__item support__item--club">
+        <h2 class="h6 balance__label">{% blocktrans with year=support.year %}V roce {{ year }} na tebe klub přispěl{% endblocktrans %}</h2>
+        <p class="balance__amount">{{ support.club|floatformat:"0g" }} Kč</p>
+        <p class="support__kinds">{% for kind in support.kinds %}{% if kind.club %}<span>{{ kind.name }} <strong>{{ kind.club|floatformat:"0g" }} Kč</strong></span>{% endif %}{% endfor %}</p>
+    </div>
+    <div class="panel support__item">
+        <h2 class="h6 balance__label">{% blocktrans with year=support.year %}V roce {{ year }} tě závody stály{% endblocktrans %}</h2>
+        <p class="balance__amount">{{ support.member|floatformat:"0g" }} Kč</p>
+        <p class="support__kinds">{% for kind in support.kinds %}{% if kind.member %}<span>{{ kind.name }} <strong>{{ kind.member|floatformat:"0g" }} Kč</strong></span>{% endif %}{% endfor %}</p>
+    </div>
+</div>
+{% endif %}{% endwith %}
+
 <h2>{% trans "Proběhlé transakce" %}</h2>
 
 <div class="js-search-slot"></div>
