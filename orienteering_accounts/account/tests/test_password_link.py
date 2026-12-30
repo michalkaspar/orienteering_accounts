@@ -39,6 +39,10 @@ class PasswordLinkTestCase(TestCase):
         self.assertEqual(mail.outbox[0].to, ['rodic@example.com'])
         self.assertIn('ZLN8001', mail.outbox[0].body)
 
+    def test_plain_text_body_contains_the_link(self):
+        self.request_link()
+        self.assertIn(self.link_from_mail(), mail.outbox[0].body)
+
     def test_link_goes_to_both_addresses(self):
         self.account.email2 = 'matka@example.com'
         self.account.save()
