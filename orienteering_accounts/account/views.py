@@ -13,7 +13,9 @@ from django.db import transaction
 from django.http import HttpResponseRedirect, HttpResponse, Http404
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
+from django.utils.decorators import method_decorator
 from django.views import View
+from django.views.decorators.clickjacking import xframe_options_exempt
 from django.views.generic import CreateView, DetailView, UpdateView, ListView, TemplateView, DeleteView
 from django.utils.translation import ugettext_lazy as _, gettext
 from django_filters.views import FilterView
@@ -253,6 +255,7 @@ class TransactionDelete(LoginRequiredMixin, PermissionsRequiredMixin, DeleteView
         return reverse('accounts:detail', args=[self.object.account.pk])
 
 
+@method_decorator(xframe_options_exempt, name='dispatch')
 class AccountTransactionsEmbeddedView(TemplateView):
     template_name = 'account/embedded.html'
 
@@ -290,6 +293,7 @@ class AccountTransactionsEmbeddedView(TemplateView):
         return context_data
 
 
+@method_decorator(xframe_options_exempt, name='dispatch')
 class AccountTransactionsView(TemplateView):
     template_name = 'account/transactions.html'
 

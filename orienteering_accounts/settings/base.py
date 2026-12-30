@@ -290,7 +290,8 @@ ORIS_ENTRIES_RECONCILE_HOURS = 24
 TEMPLATE_DATETIME_FORMAT = '%d.%m.%Y %H:%M'
 TEMPLATE_DATE_FORMAT = '%d.%m.%Y'
 
-X_FRAME_OPTIONS = 'ALLOWALL'
+# Only the account overview for the club website may be shown in a frame, see xframe_options_exempt in account/views.py
+X_FRAME_OPTIONS = 'DENY'
 
 API_SECRET = config('PROJECT_API_SECRET', '')
 
