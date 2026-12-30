@@ -1,3 +1,4 @@
+from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
 
 import jwt
@@ -6,8 +7,9 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.test import TestCase, override_settings
+from django.utils import timezone
 from model_bakery import baker
-from oauth2_provider.models import Application
+from oauth2_provider.models import Application, RefreshToken
 
 REDIRECT_URI = 'https://web.example/cb'
 CLIENT_SECRET = 'test-client-secret'
@@ -199,8 +201,29 @@ class OidcTestCase(TestCase):
         self.assertEqual(response.status_code, 200, response.content)
         self.assertNotEqual(response.json()['access_token'], tokens['access_token'])
 
-    def test_refresh_tokens_expire_after_thirty_days(self):
-        self.assertEqual(settings.OAUTH2_PROVIDER['REFRESH_TOKEN_EXPIRE_SECONDS'], 60 * 60 * 24 * 30)
+    def _refresh_after(self, days):
+        tokens = self._login_flow()
+        RefreshToken.objects.update(created=timezone.now() - timedelta(days=days))
+        return self.client.post('/o/token/', {
+            'grant_type': 'refresh_token',
+            'refresh_token': tokens['refresh_token'],
+            'client_id': self.application.client_id,
+            'client_secret': CLIENT_SECRET,
+        })
+
+    def test_refresh_token_older_than_thirty_days_is_refused(self):
+        response = self._refresh_after(31)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()['error'], 'invalid_grant')
+
+    def test_refresh_token_younger_than_thirty_days_still_works(self):
+        response = self._refresh_after(29)
+        self.assertEqual(response.status_code, 200, response.content)
+
+    def test_refresh_token_has_no_age_limit_when_lifetime_is_none(self):
+        with override_settings(OAUTH2_PROVIDER={**settings.OAUTH2_PROVIDER, 'REFRESH_TOKEN_EXPIRE_SECONDS': None}):
+            response = self._refresh_after(400)
+        self.assertEqual(response.status_code, 200, response.content)
 
     def test_jwks_serves_one_rsa_key(self):
         response = self.client.get('/o/.well-known/jwks.json')
