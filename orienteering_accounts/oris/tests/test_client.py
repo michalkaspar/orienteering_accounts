@@ -3,7 +3,7 @@ from datetime import date
 
 from django.core.cache import cache
 from django.test import TestCase, override_settings
-from requests.exceptions import HTTPError
+from requests.exceptions import HTTPError, TooManyRedirects
 
 from orienteering_accounts.oris import client as oris_client
 from orienteering_accounts.oris.client import ORISClient
@@ -106,7 +106,7 @@ class ClubMembersCacheTestCase(TestCase):
         )
 
     def test_roster_is_fetched_once_for_repeated_lookups(self):
-        with mock.patch.object(ORISClient, 'make_get_request', return_value=self.response_data) as request_mock:
+        with mock.patch.object(ORISClient, 'make_club_request', return_value=self.response_data) as request_mock:
             first = ORISClient.get_club_member(390)
             second = ORISClient.get_club_member(377)
 
@@ -115,18 +115,18 @@ class ClubMembersCacheTestCase(TestCase):
         self.assertEqual(second.email, 'rocky@example.com')
 
     def test_unknown_member_returns_none(self):
-        with mock.patch.object(ORISClient, 'make_get_request', return_value=self.response_data):
+        with mock.patch.object(ORISClient, 'make_club_request', return_value=self.response_data):
             self.assertIsNone(ORISClient.get_club_member(999))
 
     def test_empty_response_is_not_cached(self):
-        with mock.patch.object(ORISClient, 'make_get_request', return_value={}) as request_mock:
+        with mock.patch.object(ORISClient, 'make_club_request', return_value={}) as request_mock:
             ORISClient.get_club_member(390)
             ORISClient.get_club_member(390)
 
         self.assertEqual(request_mock.call_count, 2)
 
     def test_setting_entry_rights_invalidates_the_roster(self):
-        with mock.patch.object(ORISClient, 'make_get_request', return_value=self.response_data) as request_mock:
+        with mock.patch.object(ORISClient, 'make_club_request', return_value=self.response_data) as request_mock:
             ORISClient.set_club_entry_rights(390, 11, can_entry_self=True)
             ORISClient.get_club_member(390)
 
@@ -141,11 +141,77 @@ class ClubMembersCacheTestCase(TestCase):
             malformed_member,
         )
 
-        with mock.patch.object(ORISClient, 'make_get_request', return_value=response_data):
+        with mock.patch.object(ORISClient, 'make_club_request', return_value=response_data):
             club_members = ORISClient.get_club_members()
 
         self.assertEqual(list(club_members.keys()), [390])
         self.assertEqual(club_members[390].email, 'chuck@example.com')
+
+
+class ClubKeyRequestTestCase(TestCase):
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        patcher = mock.patch('orienteering_accounts.oris.client.requests.post')
+        self.post_mock = patcher.start()
+        self.addCleanup(patcher.stop)
+        self.post_mock.return_value = self._ok({})
+
+    def _ok(self, data):
+        response = _response(200, json_data={'Data': data})
+        response.is_redirect = False
+        return response
+
+    @override_settings(CLUB_KEY='secret', ORIS_API_URL='https://oris.example.com/API/')
+    def test_entries_are_authorized_by_the_club_key_in_the_body(self):
+        self.post_mock.return_value = self._ok({'Entry_1': {
+            'ID': '1', 'ClassID': '2', 'ClassDesc': 'H21', 'UserID': '390', 'Fee': '100', 'RentSI': '0',
+            'CreatedDateTime': '2026-12-01 10:00:00', 'UpdatedDateTime': '', 'ClubNote': 'jede autobusem',
+        }})
+
+        entries = ORISClient.get_event_entries(5, club_id=183)
+
+        self.assertEqual(entries[0].oris_club_note, 'jede autobusem')
+        self.post_mock.assert_called_once_with('https://oris.example.com/API/', allow_redirects=False, data={
+            'format': 'json', 'method': 'getEventEntries', 'eventid': 5, 'clubid': 183, 'clubkey': 'secret',
+        })
+
+    @override_settings(CLUB_KEY='secret', ORIS_API_URL='https://oris.example.com/API/')
+    def test_entry_rights_are_sent_in_the_body(self):
+        roster = fixtures.club_user_list_response(fixtures.club_member_payload(390, 11, 'TZL6666', 'chuck@example.com'))
+        self.post_mock.side_effect = [self._ok(roster), self._ok({})]
+
+        ORISClient.set_club_entry_rights(390, 11, can_entry_self=False)
+
+        self.assertEqual([call.kwargs['data']['method'] for call in self.post_mock.call_args_list],
+                         ['getClubUserList', 'setClubEntryRights'])
+        for call in self.post_mock.call_args_list:
+            self.assertEqual(call.kwargs['data']['clubkey'], 'secret')
+            self.assertNotIn('params', call.kwargs)
+        self.assertEqual(self.post_mock.call_args.kwargs['data']['self'], 0)
+        self.assertEqual(self.post_mock.call_args.kwargs['data']['clubuser'], 11)
+
+    @override_settings(CLUB_KEY='', ORIS_API_URL='https://oris.example.com/API/')
+    def test_missing_club_key_is_not_sent(self):
+        ORISClient.get_event_entries(5)
+
+        self.assertNotIn('clubkey', self.post_mock.call_args.kwargs['data'])
+
+    @override_settings(CLUB_KEY='secret', ORIS_API_URL='http://oris.example.com/API/')
+    def test_club_key_is_sent_over_https_only(self):
+        ORISClient.get_event_entries(5)
+
+        self.assertEqual(self.post_mock.call_args.args[0], 'https://oris.example.com/API/')
+
+    @override_settings(CLUB_KEY='secret', ORIS_API_URL='https://old.example.com/API/')
+    def test_redirect_fails_with_a_clear_message(self):
+        response = _response(301, headers={'Location': 'https://new.example.com/'})
+        response.is_redirect = True
+        self.post_mock.return_value = response
+
+        with self.assertRaisesMessage(TooManyRedirects, 'PROJECT_ORIS_API_URL'):
+            ORISClient.get_event_entries(5)
 
 
 class RegisteredUsersCacheTestCase(TestCase):

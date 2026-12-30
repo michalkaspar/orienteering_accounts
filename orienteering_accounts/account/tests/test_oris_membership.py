@@ -28,6 +28,7 @@ class AccountsFromMembershipTestCase(TestCase):
         for target in (
             mock.patch.object(models, 'google_client'),
             mock.patch('orienteering_accounts.oris.client.ORISClient.make_get_request', side_effect=self._oris),
+            mock.patch('orienteering_accounts.oris.client.ORISClient.make_club_request', side_effect=self._oris),
         ):
             patched = target.start()
             self.addCleanup(target.stop)
