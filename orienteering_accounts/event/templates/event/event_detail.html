@@ -5,9 +5,11 @@
         <h1>{{ event.name }}</h1>
         <div class="page-header__actions">
             <a class="btn btn-secondary" href="{% url "events:entries" event.pk %}">{% trans "Přihlášky" %}</a>
-            {% if event.leader %}
-                <a class="btn btn-secondary" href="{% url "events:bills" event.pk event.leader.leader_key %}">{% trans "Dluhy" %}</a>
-            {% endif %}
+            {% ifperm edit_event %}
+                {% if event.leader %}
+                    <a class="btn btn-secondary" href="{% url "events:bills" event.pk event.leader.leader_key %}">{% trans "Dluhy" %}</a>
+                {% endif %}
+            {% endifperm %}
         </div>
     </div>
 

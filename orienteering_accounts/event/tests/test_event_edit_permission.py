@@ -1,3 +1,5 @@
+import uuid
+
 from django.test import TestCase
 from django.urls import reverse
 from model_bakery import baker
@@ -39,3 +41,12 @@ class EventEditPermissionTestCase(TestCase):
         self.assertRedirects(response, reverse('events:list'), fetch_redirect_response=False)
         self.event.refresh_from_db()
         self.assertTrue(self.event.handled)
+
+    def test_leader_key_is_shown_only_to_edit_role(self):
+        leader = baker.make('account.Account', leader_key=uuid.uuid4())
+        self.event.leader = leader
+        self.event.save()
+        self.client.force_login(self._account_with_perms('view_event'))
+        self.assertNotContains(self.client.get(self.url), str(leader.leader_key))
+        self.client.force_login(self._account_with_perms('view_event', 'edit_event'))
+        self.assertContains(self.client.get(self.url), str(leader.leader_key))

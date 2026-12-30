@@ -84,15 +84,16 @@ class EventEntries(LoginRequiredMixin, PermissionsRequiredMixin, View):
 
 
 def get_event_for_leader_key(pk, key):
-    leader = get_object_or_404(Account, leader_key=key)
     event = get_object_or_404(Event, pk=pk)
-    if event.leader_id is None or event.leader_id != leader.pk:
+    if event.leader_id is None:
+        raise Http404()
+    # The key is not unique, so match it against the event's leader instead of looking the key up alone.
+    if not Account.objects.filter(pk=event.leader_id, leader_key=key).exists():
         raise Http404()
     return event
 
 
 class EventEntriesPreview(View):
-    permissions_required = perms.event_view_perms
 
     def get(self, request, pk, key):
         event = get_event_for_leader_key(pk, key)
@@ -155,10 +156,7 @@ class EventBills(View):
 class EventBillsSuccess(View):
 
     def get(self, request, pk, key):
-        leader = get_object_or_404(Account, leader_key=key)
-        event = get_object_or_404(Event, pk=pk)
-        if event.leader.pk != leader.pk:
-            raise Http404()
+        event = get_event_for_leader_key(pk, key)
 
         if not event.bills_solved:
             raise Http404()

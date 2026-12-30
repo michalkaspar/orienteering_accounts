@@ -78,3 +78,16 @@ class LeaderKeyTestCase(TestCase):
         self.assertEqual(self.client.get(self._bills_url(key, event)).status_code, 404)
         self.assertEqual(self.client.post(self._bills_url(key, event), self._post_data()).status_code, 404)
         self.assertEqual(self.client.get(self._preview_url(key, event)).status_code, 404)
+
+    def test_shared_leader_key_is_never_a_server_error(self):
+        twin = baker.make('account.Account', leader_key=self.leader.leader_key)
+        twin_event = baker.make('event.Event', leader=twin)
+        self.assertEqual(self.client.get(self._preview_url(self.leader.leader_key)).status_code, 200)
+        self.assertEqual(self.client.get(self._preview_url(twin.leader_key, twin_event)).status_code, 200)
+        self.assertEqual(self.client.get(self._preview_url(self.leader.leader_key, self.event)).status_code, 200)
+        self.assertEqual(self.client.get(self._preview_url(self.other_leader.leader_key, twin_event)).status_code, 404)
+
+    def test_bills_success_for_event_without_leader_is_404(self):
+        event = baker.make('event.Event', leader=None, bills_solved=True)
+        url = reverse('events:bills_success', args=[event.pk, self.leader.leader_key])
+        self.assertEqual(self.client.get(url).status_code, 404)
