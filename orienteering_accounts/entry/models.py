@@ -160,7 +160,7 @@ class Entry(models.Model):
         else:
             # The year of the race decides, races are often billed after New Year
             year = self.event.date.year
-            if self.account.is_inactive_in(year):
+            if self.account.is_inactive_in(year) or self.account.is_small_child_in(year):
                 fee = category_entry_fee
             elif self.account.is_adult_in(year):
                 fee = category_entry_fee / Decimal(2)

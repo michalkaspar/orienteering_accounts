@@ -114,6 +114,7 @@ class MembershipSeason(BaseModel):
         null=True, blank=True, verbose_name=_("Pololetní splátka dětí a mládeže (Kč)"),
         help_text=_("Prázdné = příspěvek nejde platit nadvakrát."),
     )
+    # Not used any more: the club decided that the IS does not deal with the family discount
     sibling_discount = models.PositiveIntegerField(default=200, verbose_name=_("Sleva na dítě v rodině (Kč)"))
     extra_section_fee_youth = models.PositiveIntegerField(
         default=0, verbose_name=_("Další sekce, děti 4–14 let (Kč)")
@@ -248,7 +249,7 @@ class PaymentPeriod(BaseModel):
         season = MembershipSeason.for_year(year)
         kind = cls.Kind.FULL
 
-        # Children pay either a half or everything. The closer one counts, a family discount lowers the amount.
+        # Children pay either a half or everything. The closer one counts.
         if (
             season.half_fee
             and amount < Decimal(season.half_fee + season.youth_fee) / 2
@@ -641,12 +642,12 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
         season = MembershipSeason.for_year(datetime.now().year)
         return Decimal(season.half_fee or 0)
 
-    @property
-    def minimum_membership_payment_amount(self):
+    def get_minimum_membership_payment(self, year: int) -> Decimal:
         """Children and youth may pay in two halves"""
-        if self.is_adult:
-            return self.club_membership_payment_amount
-        return self.rest_club_membership_payment_amount
+        season = MembershipSeason.for_year(year)
+        if self.is_adult_in(year) or self.is_small_child_in(year) or not season.half_fee:
+            return Decimal(self.get_membership_fee(year))
+        return Decimal(season.half_fee)
 
     def _uncovered_membership_payments(self) -> QuerySet["Transaction"]:
         return self.transactions.filter(
@@ -668,7 +669,7 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
 
         earlier = self._uncovered_membership_payments()
         total = amount + sum((payment.amount for payment in earlier), Decimal(0))
-        if total < self.minimum_membership_payment_amount:
+        if total < self.get_minimum_membership_payment(period.year or period.date_from.year):
             return False
 
         earlier.update(period=period)
@@ -860,12 +861,12 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
             html_content=html_content,
         )
 
-    def send_partial_membership_payment_email(self, amount):
+    def send_partial_membership_payment_email(self, amount, year: int):
         """Runs after the commit, an e-mail failure must not cost the payment."""
         context = {
             "account": self,
             "amount": amount,
-            "minimum": self.minimum_membership_payment_amount,
+            "minimum": self.get_minimum_membership_payment(year),
         }
 
         try:
@@ -1033,9 +1034,10 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
                 and not account.covers_membership(Decimal(str(amount)), transaction_kwargs["period"])
             ):
                 # The money is recorded, but without a period the membership does not count as paid
+                period = transaction_kwargs["period"]
                 transaction_kwargs["period"] = None
                 db_transaction.on_commit(
-                    partial(account.send_partial_membership_payment_email, amount)
+                    partial(account.send_partial_membership_payment_email, amount, period.year or period.date_from.year)
                 )
 
             account.transactions.create(**transaction_kwargs)

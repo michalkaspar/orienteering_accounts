@@ -15,10 +15,9 @@
     {% endif %}<br>
     Termín úhrady je <b>{{ season.payment_deadline|format_date }}</b>, abychom stihli registraci na novou sezonu.<br>
     <br>
-    {% if is_small_child %}Pokud dítě začalo pravidelně trénovat, napiš nám před zaplacením.<br>
+    {% if is_small_child %}Startovné si Skobičky platí celé samy, klub na něj nepřispívá. Pokud dítě začalo pravidelně trénovat, napiš nám před zaplacením.<br>
     <br>
-    {% elif not is_adult %}{% if season.sibling_discount %}Na dítě v rodině platí sleva {{ season.sibling_discount }} Kč.<br>
-    {% endif %}{% if season.half_fee %}Příspěvek jde zaplatit i nadvakrát, {{ season.half_fee }} Kč teď a {{ season.half_fee }} Kč do 31. 7. {{ season.year }}.<br>
+    {% elif not is_adult %}{% if season.half_fee %}Příspěvek jde zaplatit i nadvakrát, {{ season.half_fee }} Kč teď a {{ season.half_fee }} Kč do 31. 7. {{ season.year }}.<br>
     {% endif %}<br>
     {% elif season.inactive_adult_fee is not None %}Neaktivní dospělý má registraci v ČSOS, tréninky a klubovnu, ale klub mu nepřispívá na startovné ani na dopravu. {% if is_inactive %}Takhle tě teď evidujeme. Pokud chceš být aktivní, odepiš nám.{% else %}Pokud chceš být neaktivní, odepiš nám před zaplacením.{% endif %}<br>
     <br>
@@ -31,7 +30,7 @@
     <br>
     <b>Příspěvky můžeš zaplatit pomocí následujících platebních údajů:</b><br>
     Číslo účtu: {{ club_bank_account_number }}<br>
-    Částka{% if not is_adult and not is_small_child %} (bez rodinných slev){% endif %}: {{ fee }} Kč<br>
+    Částka: {{ fee }} Kč<br>
     Zpráva pro příjemce: {{ account.club_membership_payment_message }}<br>
     Variabilní symbol: {{ variable_symbol }}<br>
     QR kód:<br>
