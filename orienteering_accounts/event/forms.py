@@ -141,7 +141,9 @@ class EntryBillForm(forms.ModelForm):
             ),
         )
         if entry.other_debt and entry.other_debt > Decimal(0):
-            entry.transactions.update_or_create(
+            # Additional services have the same purpose, only their author is always "System"
+            Transaction.objects.exclude(author_name="System").update_or_create(
+                origin_entry=entry,
                 purpose=Transaction.TransactionPurpose.ENTRY_OTHER,
                 account=entry.account,
                 defaults=dict(
