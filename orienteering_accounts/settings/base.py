@@ -311,6 +311,7 @@ OAUTH2_PROVIDER = {
     'SCOPES': {'openid': 'OpenID Connect', 'profile': 'Profil', 'email': 'E-mail'},
     'PKCE_REQUIRED': False,
     'ALLOWED_REDIRECT_URI_SCHEMES': ['https'],
+    'REFRESH_TOKEN_EXPIRE_SECONDS': 60 * 60 * 24 * 30,
 }
 
 EVENT_PAYMENT_EMAILS_SEND_TO = config('PROJECT_EVENT_PAYMENT_EMAILS_SEND_TO', default='', cast=Csv())

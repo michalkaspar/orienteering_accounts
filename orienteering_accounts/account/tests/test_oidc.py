@@ -4,6 +4,7 @@ import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 from django.test import TestCase, override_settings
 from model_bakery import baker
 from oauth2_provider.models import Application
@@ -186,3 +187,34 @@ class OidcTestCase(TestCase):
     def test_management_urls_are_not_exposed(self):
         self.client.force_login(self.account)
         self.assertEqual(self.client.get('/o/applications/').status_code, 404)
+
+    def test_refresh_token_exchange_for_active_account_gives_new_access_token(self):
+        tokens = self._login_flow()
+        response = self.client.post('/o/token/', {
+            'grant_type': 'refresh_token',
+            'refresh_token': tokens['refresh_token'],
+            'client_id': self.application.client_id,
+            'client_secret': CLIENT_SECRET,
+        })
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertNotEqual(response.json()['access_token'], tokens['access_token'])
+
+    def test_refresh_tokens_expire_after_thirty_days(self):
+        self.assertEqual(settings.OAUTH2_PROVIDER['REFRESH_TOKEN_EXPIRE_SECONDS'], 60 * 60 * 24 * 30)
+
+    def test_jwks_serves_one_rsa_key(self):
+        response = self.client.get('/o/.well-known/jwks.json')
+        self.assertEqual(response.status_code, 200)
+        keys = response.json()['keys']
+        self.assertEqual(len(keys), 1)
+        self.assertEqual(keys[0]['kty'], 'RSA')
+
+    def test_authorized_tokens_view_is_not_exposed(self):
+        self.client.force_login(self.account)
+        self.assertEqual(self.client.get('/o/authorized_tokens/').status_code, 404)
+
+    @override_settings(OIDC_EMAIL_DOMAIN='')
+    def test_oidc_email_without_domain_is_a_configuration_error(self):
+        with self.assertRaises(ImproperlyConfigured) as raised:
+            self.account.oidc_email
+        self.assertIn('PROJECT_OIDC_EMAIL_DOMAIN', str(raised.exception))

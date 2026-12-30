@@ -11,6 +11,7 @@ from decimal import Decimal
 
 import redis
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
 from django.db import models, transaction as db_transaction
@@ -439,6 +440,10 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
 
     @property
     def oidc_email(self) -> str:
+        if not settings.OIDC_EMAIL_DOMAIN:
+            raise ImproperlyConfigured(
+                "PROJECT_OIDC_EMAIL_DOMAIN must be set to build the e-mail address sent to OpenID Connect clients."
+            )
         return f"{self.registration_number}@{settings.OIDC_EMAIL_DOMAIN}".lower()
 
     @property
