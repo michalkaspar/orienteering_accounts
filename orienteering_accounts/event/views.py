@@ -80,12 +80,19 @@ class EventEntries(LoginRequiredMixin, PermissionsRequiredMixin, View):
         })
 
 
+def get_event_for_leader_key(pk, key):
+    leader = get_object_or_404(Account, leader_key=key)
+    event = get_object_or_404(Event, pk=pk)
+    if event.leader_id is None or event.leader_id != leader.pk:
+        raise Http404()
+    return event
+
+
 class EventEntriesPreview(View):
     permissions_required = perms.event_view_perms
 
     def get(self, request, pk, key):
-        get_object_or_404(Account, leader_key=key)
-        event = get_object_or_404(Event, pk=pk)
+        event = get_event_for_leader_key(pk, key)
 
         return render(request, 'event/event_entries_preview.html', {
             'event': event,
@@ -96,8 +103,7 @@ class EventEntriesPreview(View):
 class EventBills(View):
 
     def get(self, request, pk, key):
-        get_object_or_404(Account, leader_key=key)
-        event = get_object_or_404(Event, pk=pk)
+        event = get_event_for_leader_key(pk, key)
 
         without_results = 'without_results' in request.GET
         if not without_results and event.is_waiting_for_results:
@@ -124,7 +130,7 @@ class EventBills(View):
         })
 
     def post(self, request, pk, key):
-        event = get_object_or_404(Event, pk=pk)
+        event = get_event_for_leader_key(pk, key)
 
         formset = EventEntryBillFormSet(request.POST, queryset=event.entries.all())
 
