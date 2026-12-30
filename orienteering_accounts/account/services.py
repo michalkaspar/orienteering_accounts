@@ -33,14 +33,12 @@ def process_bank_transactions_batch(bank_transactions, payment_period):
     oris_registered_numbers = _get_oris_registered_numbers()
 
     for bank_transaction in reversed(bank_transactions):
-        logger.info(f"Processing bank transaction {bank_transaction.dict()}")
+        # Only the ID: names, account numbers and messages of the payers do not belong to the logs
+        logger.info(f"Processing bank transaction {bank_transaction.entryReference}")
         try:
             with transaction.atomic():
                 Account.process_bank_transaction(
                     bank_transaction, payment_period, oris_registered_numbers
                 )
         except Exception:
-            logger.exception(
-                f"Error processing bank transaction",
-                extra={"transaction_data": bank_transaction.dict()},
-            )
+            logger.exception(f"Error processing bank transaction {bank_transaction.entryReference}")
