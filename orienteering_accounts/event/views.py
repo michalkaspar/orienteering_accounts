@@ -5,7 +5,8 @@ import requests
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
-from django.db.models import QuerySet
+from django.db import transaction
+from django.db.models import Max, QuerySet
 from django.template.loader import render_to_string
 from django.utils import timezone
 from django.views import View
@@ -16,6 +17,7 @@ from django.http import HttpResponse, HttpResponseRedirect, Http404, JsonRespons
 from django.shortcuts import render, get_object_or_404
 
 from orienteering_accounts.account.models import Account
+from orienteering_accounts.entry.models import EntryCost
 from orienteering_accounts.event.filters import EventFilter
 from orienteering_accounts.event.forms import EventForm, LeaderRuleFormSet, SettlementForm
 from orienteering_accounts.event.models import Event, EventLeaderRule
@@ -149,10 +151,15 @@ class EventBills(View):
         settlement = form.get_settlement()
         return render(self.request, 'event/event_bills.html', {
             'event': self.event,
+            'version': self._get_version(),
             'form': form,
             'settlement': settlement,
             'event_balance': self._get_event_balance(settlement),
         })
+
+    def _get_version(self) -> str:
+        """Changes with every saving, because the lines of the settlement are always created again."""
+        return str(EntryCost.objects.filter(entry__event=self.event).aggregate(last=Max('pk'))['last'] or 0)
 
     def _get_event_balance(self, settlement: Settlement):
         """Balance in ORIS, only when it differs from the entry fees here."""
@@ -169,6 +176,7 @@ class EventBills(View):
             return render(request, 'event/event_bills_no_results.html', {'event': self.event})
         return self._render(SettlementForm(self.event))
 
+    @transaction.atomic
     def post(self, request, pk, key):
         form = SettlementForm(self.event, request.POST)
 
@@ -180,6 +188,12 @@ class EventBills(View):
                 ),
                 'costs': settlement.shared_cost_summaries,
             })
+
+        # A double click or a page from before the last saving would add the shared costs once more
+        Event.objects.select_for_update().get(pk=self.event.pk)
+        if request.POST.get('version', self._get_version()) != self._get_version():
+            messages.warning(request, _('Vyúčtování už mezitím někdo uložil. Tady je uložený stav, svoje změny zkontroluj a případně zadej znovu.'))
+            return HttpResponseRedirect(request.path)
 
         if not form.is_valid():
             return self._render(form)
