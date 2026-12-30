@@ -1,0 +1,17 @@
+{% extends 'edit.html' %}{% load i18n forms core %}
+
+{% block title %}{% trans "Přiřadit platbu členovi" %}{% endblock %}
+
+{% block form_fields %}
+    <p>
+        <strong>{{ bank_transaction.amount }} Kč</strong>, {{ bank_transaction.date|format_datetime }}<br>
+        {% trans "Plátce" %}: {{ bank_transaction.sender_name|default:"-" }}<br>
+        {% trans "Poznámka" %}: {{ bank_transaction.receiver_note|default:"-" }}
+    </p>
+    {{ block.super }}
+{% endblock %}
+
+{% block buttons %}
+    <a href="{% url 'accounts:all_bank_transactions' %}?unassigned=1" class="btn btn-secondary">{% trans "Zpět" %}</a>
+    <button type="submit" class="btn btn-success">{% trans "Přiřadit" %}</button>
+{% endblock %}

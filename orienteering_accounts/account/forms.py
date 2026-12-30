@@ -4,10 +4,12 @@ from django import forms
 from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm, SetPasswordForm
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.utils import timezone
 from django.forms import ModelForm
 from django.utils.translation import ugettext_lazy as _
 
-from orienteering_accounts.account.models import Transaction, Role, Permission, Account, PaymentPeriod, MembershipSeason
+from orienteering_accounts.account.models import Transaction, Role, Permission, Account, PaymentPeriod, MembershipSeason, \
+    BankTransaction
 
 
 class LoginForm(AuthenticationForm):
@@ -123,3 +125,42 @@ class RoleForm(ModelForm):
     class Meta:
         model = Role
         fields = ['name', 'permissions']
+
+
+class BankTransactionAssignForm(forms.Form):
+    account = forms.ModelChoiceField(
+        queryset=Account.all_objects.order_by('last_name', 'first_name'),
+        label=_('Člen'),
+        help_text=_('Pokud jste platbu u člena už zadali ručně, nejdřív ji tam smažte, jinak se započítá dvakrát.'),
+    )
+    purpose = forms.ChoiceField(
+        choices=[
+            (BankTransaction.BankTransactionPurpose.CLUB_MEMBERSHIP.value, _('Oddílový příspěvek')),
+            (BankTransaction.BankTransactionPurpose.DEBTS.value, _('Kredit na závody')),
+        ],
+        label=_('Účel'),
+    )
+    period = forms.ModelChoiceField(
+        queryset=PaymentPeriod.objects.all(),
+        required=False,
+        label=_('Období příspěvku'),
+        help_text=_('Prázdné = podle data a výše platby.'),
+    )
+
+    def __init__(self, *args, bank_transaction, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.bank_transaction = bank_transaction
+        self.fields['account'].label_from_instance = lambda account: f'{account.full_name_inv} ({account.registration_number})'
+
+    def clean(self):
+        cleaned_data = super().clean()
+        account = cleaned_data.get('account')
+        is_membership = cleaned_data.get('purpose') == BankTransaction.BankTransactionPurpose.CLUB_MEMBERSHIP
+
+        if account and is_membership and not cleaned_data.get('period') and 'period' not in self.errors:
+            year = timezone.localtime(self.bank_transaction.date).year
+            cleaned_data['period'] = PaymentPeriod.get_for_payment(account, year, self.bank_transaction.amount)
+            if not cleaned_data['period']:
+                self.add_error('period', _('Pro rok platby není založené období, vyberte ho ručně.'))
+
+        return cleaned_data

@@ -1203,3 +1203,33 @@ class BankTransaction(BaseModel):
     receiver_note = models.TextField(
         verbose_name=_("Poznámka pro příjemce"), blank=True, default=""
     )
+
+    @property
+    def is_assignable(self) -> bool:
+        """Incoming payment that the import could not match to a member."""
+        return self.account_id is None and self.amount > 0
+
+    def assign_to_account(self, account: Account, purpose: str, period: typing.Optional[PaymentPeriod], author_name: str):
+        """Does for one payment by hand what process_bank_transaction does for the matched ones."""
+        is_membership = purpose == self.BankTransactionPurpose.CLUB_MEMBERSHIP
+        self.account = account
+        self.purpose = purpose
+        self.charged = True
+        self.save(update_fields=["account", "purpose", "charged", "modified"])
+
+        transaction = account.transactions.create(
+            amount=self.amount,
+            purpose=Transaction.TransactionPurpose.CLUB_MEMBERSHIP if is_membership else Transaction.TransactionPurpose.DEBTS,
+            period=period if is_membership else None,
+            note="Importováno z IB, přiřazeno ručně.",
+            author_name=author_name,
+            origin_bank_transaction=self,
+        )
+
+        if is_membership:
+            if not account.is_active:
+                account.is_active = True
+                account.save(update_fields=["is_active"])
+            db_transaction.on_commit(account.finish_membership_payment)
+
+        return transaction

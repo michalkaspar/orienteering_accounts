@@ -13,6 +13,7 @@ from django.http import HttpResponseRedirect, HttpResponse, Http404
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from django.utils.decorators import method_decorator
+from django.views.generic.edit import FormView
 from django.views import View
 from django.views.decorators.clickjacking import xframe_options_exempt
 from django.views.generic import CreateView, DetailView, UpdateView, ListView, TemplateView, DeleteView
@@ -21,7 +22,7 @@ from django_filters.views import FilterView
 
 from orienteering_accounts.account.filters import AccountFilter
 from orienteering_accounts.account.forms import TransactionAddForm, AccountEditForm, PaymentPeriodForm, \
-    TransactionEditForm, MembershipSeasonForm
+    TransactionEditForm, MembershipSeasonForm, BankTransactionAssignForm
 from orienteering_accounts.account.models import Transaction, Account, PaymentPeriod, BankTransaction, MembershipSeason
 from orienteering_accounts.account import perms
 from orienteering_accounts.account.forms import RoleForm
@@ -421,5 +422,53 @@ class AllBankTransactionsView(LoginRequiredMixin, PermissionsRequiredMixin, List
     ordering = ['-date']
 
     def get_queryset(self):
-        # Show all transactions
-        return BankTransaction.objects.all().order_by(*self.ordering)
+        transactions = BankTransaction.objects.select_related('account').order_by(*self.ordering)
+        if 'unassigned' in self.request.GET:
+            transactions = transactions.filter(account__isnull=True, amount__gt=0)
+        return transactions
+
+    def get_context_data(self, **kwargs):
+        context_data = super().get_context_data(**kwargs)
+        context_data.update(
+            only_unassigned='unassigned' in self.request.GET,
+            can_assign=perms.assign_bank_transaction(self.request.user),
+        )
+        return context_data
+
+
+class BankTransactionAssignView(LoginRequiredMixin, PermissionsRequiredMixin, FormView):
+    template_name = 'account/all_bank_transactions/assign.html'
+    form_class = BankTransactionAssignForm
+    permissions_required = perms.bank_transaction_assign_perms
+
+    @transaction.atomic
+    def dispatch(self, request, *args, **kwargs):
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_bank_transaction(self):
+        # The lock and the filter keep two administrators from charging one payment twice
+        return get_object_or_404(
+            BankTransaction.objects.select_for_update(), pk=self.kwargs['pk'], account__isnull=True, amount__gt=0
+        )
+
+    def get_form_kwargs(self):
+        self.bank_transaction = self.get_bank_transaction()
+        return {**super().get_form_kwargs(), 'bank_transaction': self.bank_transaction}
+
+    def get_context_data(self, **kwargs):
+        context_data = super().get_context_data(**kwargs)
+        context_data.update(bank_transaction=self.bank_transaction)
+        return context_data
+
+    def form_valid(self, form):
+        account = form.cleaned_data['account']
+        created_transaction = self.bank_transaction.assign_to_account(
+            account, form.cleaned_data['purpose'], form.cleaned_data['period'], self.request.user.full_name
+        )
+        ChangeLog.objects.create(
+            owner_id=self.request.user.pk,
+            instance_type=ContentType.objects.get_for_model(Transaction),
+            instance_id=created_transaction.pk,
+            change_type=ChangeLog.ChangeType.CREATE
+        )
+        return HttpResponseRedirect(reverse('accounts:detail', args=[account.pk]))

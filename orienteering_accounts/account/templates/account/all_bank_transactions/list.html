@@ -4,6 +4,14 @@
 
     <h1>{% trans "Všechny bankovní transakce" %}</h1>
 
+    <p>
+        {% if only_unassigned %}
+            <a href="{% url 'accounts:all_bank_transactions' %}">{% trans "Zobrazit všechny" %}</a>
+        {% else %}
+            <a href="?unassigned=1">{% trans "Jen nepřiřazené příchozí platby" %}</a>
+        {% endif %}
+    </p>
+
     <table class="table table-striped table-bordered">
       <thead>
         <tr>
@@ -48,6 +56,9 @@
                     <a href="{% url 'accounts:detail' bank_transaction.account.pk %}">{{ bank_transaction.account }}</a>
                 {% else %}
                     <span class="text-muted">{% trans "Nepřiřazeno" %}</span>
+                    {% if can_assign and bank_transaction.is_assignable %}
+                        <a class="btn btn-sm btn-primary ms-2" href="{% url 'accounts:bank_transaction_assign' bank_transaction.pk %}">{% trans "Přiřadit členovi" %}</a>
+                    {% endif %}
                 {% endif %}
             </td>
         </tr>
