@@ -31,6 +31,13 @@
                 {% form_field form.info %}
                 <div class="field-row">{% form_field form.deadline %}{% form_field form.leader %}</div>
 
+                <h2>{% trans "Kolik to stojí" %}</h2>
+                <label class="question__ask question">{{ form.has_fees }} {{ form.has_fees.label }}</label>
+                <div class="question__options" data-fees>
+                    {% form_field form.price %}
+                    <p class="text-muted">{% trans "Cena může být i u možností níž. Napiš ji na konec, třeba „Tričko M – 400 Kč“ nebo „sobota večeře – 150 Kč“, a IS ji k vložnému přičte. Peníze se členům strhnou z konta, až to po termínu přihlášek potvrdíš." %}</p>
+                </div>
+
                 <h2>{% trans "Na co se zeptat" %}</h2>
                 {% for question in form.questions %}
                 <div class="question" data-question="{{ question.kind }}">

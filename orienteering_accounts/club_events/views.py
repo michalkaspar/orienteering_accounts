@@ -126,7 +126,7 @@ class MemberSignup(MemberActionMixin, ClubEventDetail):
         form = SignupForm(request.POST, instance=signup)
         if not form.is_valid():
             return self.render_page(form)
-        form.save()
+        form.save().sync_charge(request.user.full_name)
         messages.success(request, _('%s: přihláška je uložená.') % account.full_name)
         return self.redirect()
 
@@ -137,7 +137,9 @@ class MemberWithdraw(MemberActionMixin, ClubEventMixin, View):
         account = self.get_account()
         if self.club_event.is_closed:
             return self.refuse_closed()
-        self.club_event.signups.filter(account=account).delete()
+        lock(self.club_event)
+        for signup in self.club_event.signups.filter(account=account):
+            signup.withdraw()
         messages.success(request, _('%s: přihláška je zrušená.') % account.full_name)
         return self.redirect()
 
@@ -165,7 +167,10 @@ class ClubEventFormMixin:
         return {**super().get_form_kwargs(), 'account': self.request.user}
 
     def form_valid(self, form):
+        if form.instance.pk:
+            lock(form.instance)
         response = super().form_valid(form)
+        self.object.sync_charges(self.request.user.full_name)
         messages.success(self.request, _('Uloženo'))
         return response
 
@@ -201,6 +206,22 @@ class ClubEventDelete(LeaderMixin, View):
         return HttpResponseRedirect(reverse('club_events:list'))
 
 
+class ClubEventCharge(LeaderMixin, View):
+    """Takes the money from the accounts of the members."""
+
+    def post(self, request, pk):
+        lock(self.club_event)
+        self.club_event.refresh_from_db()
+        if not self.club_event.waits_for_charging:
+            messages.error(request, _('Strhnout jde jednou a až po termínu přihlášek.'))
+            return self.redirect('#money')
+        self.club_event.charged_at = timezone.now()
+        self.club_event.save(update_fields=['charged_at', 'modified'])
+        self.club_event.sync_charges(request.user.full_name)
+        messages.success(request, _('Částky jsou stržené z kont členů.'))
+        return self.redirect('#money')
+
+
 class ClubEventManage(LeaderMixin, TemplateView):
     template_name = 'club_events/manage.html'
 
@@ -211,11 +232,19 @@ class ClubEventManage(LeaderMixin, TemplateView):
         context_data.update(
             club_event=event,
             totals=event.get_totals(),
+            money=self._get_money(),
             others=Account.objects.exclude(pk__in=signed_up).order_by('last_name', 'first_name'),
         )
         if event.is_relay:
             context_data.update(self._get_relay_context())
         return context_data
+
+    def _get_money(self) -> dict:
+        people = self.club_event.people
+        return {
+            'members': sum(signup.price for signup in people if not signup.is_guest),
+            'guests': [signup for signup in people if signup.is_guest and signup.price],
+        }
 
     def _get_relay_context(self) -> dict:
         event = self.club_event
@@ -329,6 +358,7 @@ class LeaderSignupMixin(LeaderMixin):
         if not form.is_valid():
             return self.render_form(form)
         signup = form.save()
+        signup.sync_charge(request.user.full_name)
         messages.success(request, _('%s: přihláška je uložená.') % signup.name)
         return self.redirect('#people')
 
@@ -358,7 +388,7 @@ class LeaderDeleteSignup(LeaderMixin, View):
 
     def post(self, request, pk, signup_pk):
         signup = get_object_or_404(self.club_event.signups, pk=signup_pk)
-        signup.delete()
+        signup.withdraw()
         messages.success(request, _('%s: přihláška je zrušená.') % signup.name)
         return self.redirect('#people')
 

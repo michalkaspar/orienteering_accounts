@@ -14,6 +14,7 @@ urlpatterns = [
     path('<int:pk>/edit/', views.ClubEventEdit.as_view(), name='edit'),
     path('<int:pk>/delete/', views.ClubEventDelete.as_view(), name='delete'),
     path('<int:pk>/manage/', views.ClubEventManage.as_view(), name='manage'),
+    path('<int:pk>/manage/charge/', views.ClubEventCharge.as_view(), name='charge'),
     path('<int:pk>/manage/teams/', views.RelayTeams.as_view(), name='teams'),
     path('<int:pk>/manage/member/', views.LeaderAddMember.as_view(), name='add_member'),
     path('<int:pk>/manage/guest/', views.LeaderAddGuest.as_view(), name='add_guest'),

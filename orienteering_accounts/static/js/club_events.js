@@ -59,6 +59,7 @@
             form.querySelectorAll('[data-for]').forEach(function(part) {
                 part.hidden = (part.dataset.for === 'relay') !== (kind === 'relay');
             });
+            form.querySelector('[data-fees]').hidden = !form.elements.has_fees.checked;
             preview.textContent = '';
             form.querySelectorAll('[data-question]').forEach(function(row) {
                 var name = row.dataset.question;

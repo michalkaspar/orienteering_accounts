@@ -28,6 +28,22 @@
         {% endfor %}
     </div>
 
+    {% if club_event.has_fees %}
+    <section id="money" class="panel">
+        <h2>{% trans "Peníze" %}</h2>
+        <p>{% trans "Členové zaplatí celkem" %} <strong>{{ money.members }} Kč</strong>.
+        {% if club_event.charged_at %}{% trans "Strženo z kont:" %} {{ club_event.charged_at|format_datetime }}. {% trans "Když teď přihlášku nebo cenu změníš, částka na kontě se sama opraví." %}
+        {% elif club_event.is_closed %}{% trans "Zkontroluj částky v seznamu níž a pak je strhni." %}
+        {% else %}{% trans "Strhnout je můžeš, až skončí přihlášky." %}{% endif %}</p>
+        {% if money.guests %}<p>{% trans "Hosté konto nemají, vyber od nich peníze jinak:" %} {% for signup in money.guests %}{{ signup.name }} {{ signup.price }} Kč{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+        {% if club_event.waits_for_charging %}
+        <form method="post" action="{% url 'club_events:charge' club_event.pk %}" data-confirm="{% trans 'Strhnout částky z kont členů? Komu konto klesne pod nulu, tomu přijde výzva k platbě.' %}">{% csrf_token %}
+            <button type="submit" class="btn btn-success">{% trans "Strhnout z kont" %}</button>
+        </form>
+        {% endif %}
+    </section>
+    {% endif %}
+
     {% if club_event.is_relay %}{% include "club_events/includes/relays.html" %}{% endif %}
 
     <section id="people">
@@ -46,6 +62,7 @@
                     <th scope="col">{% trans "Jméno" %}</th>
                     <th scope="col" class="num">{% trans "Věk" %}</th>
                     {% for question in club_event.ordered_questions %}<th scope="col">{{ question.get_kind_display }}</th>{% endfor %}
+                    {% if club_event.has_fees %}<th scope="col" class="num">{% trans "Cena" %}</th>{% endif %}
                     <th scope="col">{% trans "Poznámka" %}</th>
                     <th scope="col" data-no-sort>{% trans "Upravit" %}</th>
                 </tr>
@@ -56,6 +73,7 @@
                     <td class="strong" data-sort="{{ signup.sorting_key|join:' ' }}">{{ signup.name }}{% if signup.is_guest %} <span class="text-muted">({% trans "host" %}{% if signup.guest_club %}, {{ signup.guest_club }}{% endif %})</span>{% endif %}</td>
                     <td class="num">{{ signup.age }}</td>
                     {% for answer in signup.answer_texts %}<td>{{ answer|default:"-" }}</td>{% endfor %}
+                    {% if club_event.has_fees %}<td class="num" data-sort="{{ signup.price }}">{{ signup.price }} Kč</td>{% endif %}
                     <td>{{ signup.note|default:"-" }}</td>
                     <td><span class="row-actions">
                         <a href="{% url 'club_events:edit_signup' club_event.pk signup.pk %}">{% trans "Upravit" %}<span class="visually-hidden">: {{ signup.name }}</span></a>
@@ -63,7 +81,7 @@
                     </span></td>
                 </tr>
                 {% empty %}
-                <tr><td colspan="{{ club_event.ordered_questions|length|add:4 }}" class="empty">{% trans "Zatím se nikdo nepřihlásil." %}</td></tr>
+                <tr><td colspan="{{ club_event.ordered_questions|length|add:5 }}" class="empty">{% trans "Zatím se nikdo nepřihlásil." %}</td></tr>
                 {% endfor %}
             </tbody>
         </table>

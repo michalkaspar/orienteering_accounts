@@ -15,6 +15,7 @@
         </div>
         <div class="event-card__side">
             <span class="badge bg-success">{{ club_event.get_kind_display }}</span>
+            {% if club_event.managed and club_event.waits_for_charging %}<span class="badge bg-danger">{% trans "Peníze ještě nestržené" %}</span>{% endif %}
             {% if club_event.managed %}<a href="{% url 'club_events:manage' club_event.pk %}">{% trans "Správa přihlášek" %}<span class="visually-hidden">: {{ club_event.name }}</span></a>{% endif %}
         </div>
     </li>
