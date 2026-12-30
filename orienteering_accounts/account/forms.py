@@ -196,7 +196,7 @@ class RoleForm(ModelForm):
 
     class Meta:
         model = Role
-        fields = ['name', 'permissions']
+        fields = ['name', 'landing_page', 'permissions']
 
 
 class BankTransactionAssignForm(forms.Form):

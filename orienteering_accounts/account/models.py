@@ -22,6 +22,11 @@ from django.utils import timezone
 from django.urls import reverse
 from django.utils.translation import ugettext_lazy as _
 
+from orienteering_accounts.account import perms
+from orienteering_accounts.account.choices import (
+    LANDING_PAGE_ACCOUNTS, LANDING_PAGE_CHOICES, LANDING_PAGE_CLUB_EVENTS, LANDING_PAGE_EVENTS,
+    LANDING_PAGE_MY_ACCOUNT, PERMISSION_VIEW_ACCOUNT,
+)
 from orienteering_accounts.core.models import BaseModel
 from orienteering_accounts.core.templatetags.core import format_date
 from orienteering_accounts.oris import models as oris_models
@@ -88,6 +93,11 @@ class Role(BaseModel):
     name = models.CharField(max_length=256, verbose_name=_("admin-role-name-label"))
     permissions = models.ManyToManyField(
         "account.Permission", related_name="roles", blank=True, verbose_name=_("Práva")
+    )
+    landing_page = models.CharField(
+        max_length=32, choices=LANDING_PAGE_CHOICES, default=LANDING_PAGE_MY_ACCOUNT,
+        verbose_name=_("Úvodní stránka"),
+        help_text=_("Kam se člen s touto rolí dostane po přihlášení. Bez práva na zvolenou stránku skončí na svém kontě."),
     )
 
     def __str__(self):
@@ -939,6 +949,25 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
 
     def get_absolute_url(self):
         return reverse("accounts:detail", args=[self.pk])
+
+    def get_my_account_url(self) -> str:
+        if self.ifperm(PERMISSION_VIEW_ACCOUNT):
+            return reverse("accounts:detail", args=[self.pk])
+        return reverse("accounts:transactions", args=[self.key])
+
+    def get_landing_url(self) -> str:
+        """Where the account goes after login. Never a page it has no permission for."""
+        if self.role:
+            landing_page = self.role.landing_page
+        else:
+            landing_page = LANDING_PAGE_ACCOUNTS if self.is_superuser else LANDING_PAGE_MY_ACCOUNT
+        if landing_page == LANDING_PAGE_ACCOUNTS and any(perm(self) for perm in perms.account_view_perms):
+            return reverse("accounts:list")
+        if landing_page == LANDING_PAGE_EVENTS and any(perm(self) for perm in perms.event_view_perms):
+            return reverse("events:list")
+        if landing_page == LANDING_PAGE_CLUB_EVENTS:
+            return reverse("club_events:list")
+        return self.get_my_account_url()
 
     def add_to_google_workspace_group(
         self, group_email: str = settings.GOOGLE_GROUP_MEMBERS
