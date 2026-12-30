@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from django.db import transaction as db_transaction
 from django.test import TestCase
+from django.utils import timezone
 from model_bakery import baker
 
 
@@ -399,7 +400,8 @@ class EntryRightsRemovalSignalTestCase(TestCase):
                 'account.Transaction',
                 account=account,
                 amount=Decimal('500'),
-                purpose=Transaction.TransactionPurpose.CLUB_MEMBERSHIP
+                purpose=Transaction.TransactionPurpose.CLUB_MEMBERSHIP,
+                period__date_to=timezone.localdate()
             )
 
         mock_add_oris.assert_called_once()
