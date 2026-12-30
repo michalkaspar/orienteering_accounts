@@ -924,8 +924,10 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
         except Exception:
             logger.exception(f"Failed to send partial membership payment email for {self.registration_number}")
 
-    def send_password_link_email(self, url: str) -> None:
-        context = {"account": self, "url": url, "valid_for": password_link_valid_for()}
+    def send_password_link_email(self, url: str, sent_by_admin: bool = False) -> None:
+        context = {
+            "account": self, "url": url, "valid_for": password_link_valid_for(), "sent_by_admin": sent_by_admin,
+        }
 
         html_content = render_to_string("emails/password_link.html", context)
 

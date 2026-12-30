@@ -8,6 +8,7 @@ import jwt
 
 from django import forms
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.messages.views import SuccessMessageMixin
 from django.contrib.auth.forms import PasswordChangeForm, SetPasswordForm
 from django.contrib.auth.mixins import LoginRequiredMixin
@@ -41,7 +42,7 @@ from django.contrib.auth.views import LoginView, PasswordChangeView, PasswordRes
     PasswordResetConfirmView
 
 from orienteering_accounts.account.forms import LoginForm, PasswordLinkRequestForm
-from orienteering_accounts.account.tokens import password_link_token_generator
+from orienteering_accounts.account.tokens import build_password_link, password_link_token_generator
 from orienteering_accounts.core.mixins import PermissionsRequiredMixin, has_any_permission
 from orienteering_accounts.core.models import ChangeLog
 from orienteering_accounts.entry.models import EntryCost
@@ -251,7 +252,7 @@ class AccountPasswordSetView(LoginRequiredMixin, PermissionsRequiredMixin, Passw
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
-        kwargs.update(user=Account.objects.get(pk=self.kwargs['pk']))
+        kwargs.update(user=get_object_or_404(Account, pk=self.kwargs['pk']))
         return kwargs
 
     def form_valid(self, form):
@@ -261,8 +262,31 @@ class AccountPasswordSetView(LoginRequiredMixin, PermissionsRequiredMixin, Passw
 
     def get_context_data(self, **kwargs):
         context_data = super().get_context_data(**kwargs)
-        context_data.update(user=Account.objects.get(pk=self.kwargs['pk']))
+        context_data.update(object=context_data['form'].user, valid_for=password_link_valid_for())
         return context_data
+
+
+class AccountPasswordLinkSendView(LoginRequiredMixin, PermissionsRequiredMixin, View):
+    """An administrator sends a member the link to set a password. The limits of the public form do not apply."""
+    permissions_required = perms.account_edit_perms
+    http_method_names = ['post']
+
+    def post(self, request, pk):
+        account = get_object_or_404(Account, pk=pk)
+        password_page = HttpResponseRedirect(reverse('accounts:password_change', args=[account.pk]))
+        if not account.email:
+            messages.error(request, _('Odkaz nejde poslat, člen nemá v ISu e-mail.'))
+            return password_page
+        try:
+            account.send_password_link_email(build_password_link(request, account), sent_by_admin=True)
+        except Exception:
+            logger.exception('Sending the password link e-mail to %s failed.', account.registration_number)
+            messages.error(request, _('E-mail se nepodařilo odeslat. Zkuste to prosím znovu.'))
+            return password_page
+        messages.success(request, _('Odkaz pro nastavení hesla je odeslaný na: %(emails)s') % {
+            'emails': ', '.join(account.email_recipients),
+        })
+        return HttpResponseRedirect(account.get_absolute_url())
 
 
 class TransactionCreate(LoginRequiredMixin, PermissionsRequiredMixin, CreateView):
