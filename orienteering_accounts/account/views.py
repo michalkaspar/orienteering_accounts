@@ -39,7 +39,7 @@ from django.contrib.auth.views import LoginView, PasswordChangeView, PasswordRes
     PasswordResetConfirmView
 
 from orienteering_accounts.account.forms import LoginForm, PasswordLinkRequestForm
-from orienteering_accounts.core.mixins import PermissionsRequiredMixin
+from orienteering_accounts.core.mixins import PermissionsRequiredMixin, has_any_permission
 from orienteering_accounts.core.models import ChangeLog
 
 logger = logging.getLogger(__name__)
@@ -117,7 +117,7 @@ class AccountLoginView(LoginView):
         if self.get_redirect_url():
             return super().get_success_url()
         user = self.request.user
-        if not any(perm(user) for perm in perms.account_view_perms):
+        if not has_any_permission(user, perms.account_view_perms):
             return reverse('accounts:transactions', args=[user.key])
         return super().get_success_url()
 

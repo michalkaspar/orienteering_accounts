@@ -20,7 +20,7 @@ from orienteering_accounts.event.filters import EventFilter
 from orienteering_accounts.event.forms import EventForm, EventEntryBillFormSet
 from orienteering_accounts.event.models import Event
 from orienteering_accounts.account import perms
-from orienteering_accounts.core.mixins import PermissionsRequiredMixin
+from orienteering_accounts.core.mixins import PermissionsRequiredMixin, has_any_permission
 from orienteering_accounts.oris.client import ORISClient
 
 from django.utils.translation import ugettext_lazy as _
@@ -49,7 +49,7 @@ class EventDetail(LoginRequiredMixin, PermissionsRequiredMixin, View):
         })
 
     def post(self, request, pk):
-        if not any(perm(request.user) for perm in perms.event_edit_perms):
+        if not has_any_permission(request.user, perms.event_edit_perms):
             raise PermissionDenied
         event = get_object_or_404(Event, pk=pk)
         form = EventForm(request.POST, instance=event)
