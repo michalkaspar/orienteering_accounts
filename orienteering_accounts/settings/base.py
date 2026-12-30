@@ -310,6 +310,7 @@ ORIS_STAGE_RACE_ID = 13
 ORIS_RELAY_RACE_IDS = [5, 6, 15]
 
 ORIS_LEVEL_STAGE = 5
+ORIS_LEVELS_WITHOUT_CLUB_CONTRIBUTION = [6, 13, 18]  # other races, winter leagues, regional races
 
 # Training events have no results in ORIS: seminars, stationary camps, training camps, national team
 ORIS_TRAINING_LEVEL_IDS = [15, 19, 21, 22]
