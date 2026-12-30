@@ -217,9 +217,41 @@ class LoginCodeTestCase(TestCase):
         self.enter_password()
         self.assertIn('10 minut', mail.outbox[0].body)
         self.assertIn('změň si heslo', mail.outbox[0].body)
+        self.assertIn('/password/', mail.outbox[0].body)
         self.assertEqual(mail.outbox[0].subject, f'Kód pro přihlášení do IS - {self.account.full_name} ZLN8001')
 
     def test_skip_list_does_not_suppress_the_code(self):
         with override_settings(EMAIL_SKIP_REGISTRATION_NUMBERS=['ZLN8001']):
             self.enter_password()
         self.assertEqual(len(mail.outbox), 1)
+
+    def test_password_change_kills_a_pending_login(self):
+        self.enter_password()
+        self.account.set_password('Jine-heslo-77!')
+        self.account.save()
+        for response in (self.enter_code('0042'), self.enter_code('', resend='1')):
+            self.assertRedirects(response, reverse('login'))
+        self.assertFalse(self.logged_in())
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_pending_login_expires(self):
+        self.enter_password()
+        session = self.client.session
+        pending = session['login_code_pending']
+        pending['created'] -= 1801
+        session['login_code_pending'] = pending
+        session.save()
+        self.assertRedirects(self.enter_code('0042'), reverse('login'))
+        self.assertFalse(self.logged_in())
+
+    def test_next_that_looks_like_a_url_name_is_used_as_a_path(self):
+        self.enter_password(next_url='logout')
+        response = self.enter_code('0042')
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response['Location'], 'logout')
+
+    def test_code_page_is_not_cached(self):
+        self.enter_password()
+        response = self.client.get(reverse('login_code'))
+        self.assertEqual(response.status_code, 200)
+        self.assertRegex(response['Cache-Control'], r'no-store|no-cache')

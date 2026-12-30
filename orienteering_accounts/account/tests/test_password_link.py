@@ -13,6 +13,7 @@ from django.utils.http import urlsafe_base64_encode
 from model_bakery import baker
 from oauth2_provider.models import AccessToken, Application, Grant, IDToken, RefreshToken
 
+from orienteering_accounts.account import login_code
 from orienteering_accounts.account.models import Account, Permission
 
 NEW_PASSWORD = 'Xk29!hdjq'
@@ -351,3 +352,22 @@ class PasswordLinkTestCase(TestCase):
         for model in (AccessToken, RefreshToken, IDToken, Grant):
             self.assertFalse(model.objects.filter(user=self.account).exists(), model)
             self.assertTrue(model.objects.filter(user=admin).exists(), model)
+
+    def test_setting_a_password_through_the_link_discards_the_code(self):
+        login_code.issue_code(self.account.pk)
+        self.request_link()
+        response = self.client.get(self.link_from_mail(), follow=True)
+        self.client.post(response.request['PATH_INFO'], {
+            'new_password1': NEW_PASSWORD, 'new_password2': NEW_PASSWORD,
+        })
+        self.assertEqual(login_code.check_code(self.account.pk, '0042'), login_code.CodeResult.INVALID)
+
+    def test_administrator_setting_a_password_discards_the_code(self):
+        role = baker.make('account.Role')
+        role.permissions.add(Permission.objects.get_or_create(code='edit_account', defaults={'name': 'edit_account'})[0])
+        self.client.force_login(baker.make('account.Account', role=role))
+        login_code.issue_code(self.account.pk)
+        self.client.post(reverse('accounts:password_change', args=[self.account.pk]), {
+            'new_password1': NEW_PASSWORD, 'new_password2': NEW_PASSWORD,
+        })
+        self.assertEqual(login_code.check_code(self.account.pk, '0042'), login_code.CodeResult.INVALID)

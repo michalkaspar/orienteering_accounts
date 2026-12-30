@@ -39,6 +39,10 @@ class LoginCodeEngineTestCase(TestCase):
         login_code.issue_code(PK)
         self.assertTrue(590 < cache.ttl(login_code.code_key(PK)) <= 600)
 
+    def test_hourly_counter_expires_after_an_hour(self):
+        login_code.issue_code(PK)
+        self.assertTrue(3590 < cache.ttl(login_code.count_key(PK)) <= 3600)
+
     def test_check_without_a_code_is_invalid(self):
         self.assertEqual(login_code.check_code(PK, '1234'), CodeResult.INVALID)
 

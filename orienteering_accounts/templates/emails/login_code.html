@@ -10,6 +10,6 @@
     <br>
     {% blocktrans %}Kód platí {{ valid_minutes }} minut a jde použít jen jednou.{% endblocktrans %}<br>
     <br>
-    {% trans "Pokud se právě nepřihlašuješ, někdo zná tvoje heslo. Kód nikomu nedávej a" %} <a href="{{ password_url }}">{% trans "změň si heslo" %}</a>.
+    {% trans "Pokud se právě nepřihlašuješ, někdo zná tvoje heslo. Kód nikomu nedávej a" %} {% trans "změň si heslo" %}: <a href="{{ password_url }}">{{ password_url }}</a>
 
 {% endblock %}

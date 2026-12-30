@@ -1,5 +1,6 @@
 import io
 import logging
+import time
 
 import xlsxwriter
 import jwt
@@ -18,10 +19,13 @@ from django.db.models import Q
 from django.http import HttpResponseRedirect, HttpResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, resolve_url
 from django.urls import reverse, reverse_lazy
+from django.utils.crypto import constant_time_compare
 from django.utils.decorators import method_decorator
 from django.views.generic.edit import FormView
 from django.views import View
+from django.views.decorators.cache import never_cache
 from django.views.decorators.clickjacking import xframe_options_exempt
+from django.views.decorators.debug import sensitive_post_parameters
 from django.views.generic import CreateView, DetailView, UpdateView, ListView, TemplateView, DeleteView
 from django.utils.translation import ugettext_lazy as _, gettext
 from django_filters.views import FilterView
@@ -181,6 +185,8 @@ class AccountLoginView(LoginView):
             'account_pk': account.pk,
             'backend': account.backend,
             'next': self.get_redirect_url(),
+            'auth_hash': account.get_session_auth_hash(),
+            'created': time.time(),
         }
         return redirect('login_code')
 
@@ -189,18 +195,34 @@ class LoginCodeView(FormView):
     template_name = 'registration/login_code.html'
     form_class = LoginCodeForm
 
+    @method_decorator(sensitive_post_parameters('code'))
+    @method_decorator(never_cache)
     def dispatch(self, request, *args, **kwargs):
         pending = request.session.get(LOGIN_CODE_PENDING)
         account = None
         if pending:
             account = Account.objects.select_related('role').filter(pk=pending['account_pk']).first()
-        if account is None or not account.email or not requires_login_code(account):
+        if account is None or not account.email or not requires_login_code(account) \
+                or not self.pending_is_current(pending, account):
             request.session.pop(LOGIN_CODE_PENDING, None)
+            if account is not None:
+                _discard_login_code(account)
             messages.error(request, _('Kód už neplatí. Přihlas se znovu.'))
             return redirect('login')
         self.pending = pending
         self.account = account
         return super().dispatch(request, *args, **kwargs)
+
+    @staticmethod
+    def pending_is_current(pending, account) -> bool:
+        """The pending login must be young and tied to the password it was started with."""
+        auth_hash = pending.get('auth_hash')
+        created = pending.get('created')
+        if not auth_hash or not created:
+            return False
+        if not constant_time_compare(auth_hash, account.get_session_auth_hash()):
+            return False
+        return time.time() - created <= settings.LOGIN_CODE_PENDING_MAX_SECONDS
 
     def post(self, request, *args, **kwargs):
         if 'resend' in request.POST:
@@ -224,7 +246,7 @@ class LoginCodeView(FormView):
         if result == login_code.CodeResult.OK:
             self.request.session.pop(LOGIN_CODE_PENDING, None)
             login(self.request, self.account, backend=self.pending['backend'])
-            return redirect(self.pending['next'] or default_login_url(self.account))
+            return HttpResponseRedirect(self.pending['next'] or default_login_url(self.account))
         if result == login_code.CodeResult.WRONG:
             form.add_error('code', gettext('Kód nesedí. Zbývá pokusů: %(left)s.') % {'left': left})
             return self.form_invalid(form)
@@ -266,6 +288,7 @@ class PasswordLinkConfirmView(SuccessMessageMixin, PasswordResetConfirmView):
     def form_valid(self, form):
         response = super().form_valid(form)
         revoke_oauth_tokens(form.user)
+        _discard_login_code(form.user)
         return response
 
 
@@ -372,6 +395,7 @@ class AccountPasswordSetView(LoginRequiredMixin, PermissionsRequiredMixin, Passw
     def form_valid(self, form):
         response = super().form_valid(form)
         revoke_oauth_tokens(form.user)
+        _discard_login_code(form.user)
         return response
 
     def get_context_data(self, **kwargs):
