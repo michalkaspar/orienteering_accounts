@@ -18,6 +18,7 @@ from django.conf.urls.static import static
 from django.contrib import admin
 from django.contrib.auth.views import LogoutView
 from django.urls import path, include
+from oauth2_provider import urls as oauth2_urls
 
 from orienteering_accounts.account.views import AccountLoginView
 from orienteering_accounts.core.views import SettingsEdit, PrivacyPolicyView, TermsOfServiceView, ChangelogView
@@ -33,6 +34,7 @@ urlpatterns = [
     path('terms-of-service/', TermsOfServiceView.as_view(), name='terms_of_service'),
     path('changelog/', ChangelogView.as_view(), name='changelog'),
     path('accounts/', include('orienteering_accounts.account.urls')),
+    path('o/', include((oauth2_urls.base_urlpatterns + oauth2_urls.oidc_urlpatterns, 'oauth2_provider'), namespace='oauth2_provider')),
     path('events/', include('orienteering_accounts.event.urls')),
     path('sprint-relays/', include('orienteering_accounts.sprint_relays.urls'))
 ]

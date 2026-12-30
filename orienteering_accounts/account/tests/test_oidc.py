@@ -1,0 +1,188 @@
+from urllib.parse import parse_qs, urlparse
+
+import jwt
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from django.conf import settings
+from django.test import TestCase, override_settings
+from model_bakery import baker
+from oauth2_provider.models import Application
+
+REDIRECT_URI = 'https://web.example/cb'
+CLIENT_SECRET = 'test-client-secret'
+
+
+def _make_pem():
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    return key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.TraditionalOpenSSL,
+        encryption_algorithm=serialization.NoEncryption(),
+    ).decode()
+
+
+class OidcTestCase(TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls._override = override_settings(
+            OAUTH2_PROVIDER={
+                **settings.OAUTH2_PROVIDER,
+                'OIDC_RSA_PRIVATE_KEY': _make_pem(),
+                'ALLOWED_REDIRECT_URI_SCHEMES': ['https'],
+            },
+            OIDC_EMAIL_DOMAIN='clenove.example',
+        )
+        cls._override.enable()
+        super().setUpClass()
+
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        cls._override.disable()
+
+    def setUp(self):
+        self.application = Application.objects.create(
+            name='WordPress',
+            client_type=Application.CLIENT_CONFIDENTIAL,
+            authorization_grant_type=Application.GRANT_AUTHORIZATION_CODE,
+            algorithm='RS256',
+            skip_authorization=True,
+            redirect_uris=REDIRECT_URI,
+            client_secret=CLIENT_SECRET,
+        )
+        self.account = baker.make(
+            'account.Account',
+            registration_number='ZLN8001',
+            first_name='Jan',
+            last_name='Novák',
+            email='rodic@example.com',
+            role=baker.make('account.Role', name='Trenér'),
+        )
+
+    def _login_flow(self, scope='openid profile email'):
+        self.client.force_login(self.account)
+        response = self.client.get('/o/authorize/', {
+            'response_type': 'code',
+            'client_id': self.application.client_id,
+            'redirect_uri': REDIRECT_URI,
+            'scope': scope,
+        })
+        self.assertEqual(response.status_code, 302, response.content)
+        code = parse_qs(urlparse(response['Location']).query)['code'][0]
+        response = self.client.post('/o/token/', {
+            'grant_type': 'authorization_code',
+            'code': code,
+            'redirect_uri': REDIRECT_URI,
+            'client_id': self.application.client_id,
+            'client_secret': CLIENT_SECRET,
+        })
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()
+
+    def _id_claims(self, **kwargs):
+        return jwt.decode(self._login_flow(**kwargs)['id_token'], options={'verify_signature': False})
+
+    def _userinfo(self, access_token):
+        return self.client.get('/o/userinfo/', HTTP_AUTHORIZATION=f'Bearer {access_token}')
+
+    def test_id_token_carries_identity_and_role(self):
+        claims = self._id_claims()
+        self.assertEqual(claims['sub'], str(self.account.pk))
+        self.assertEqual(claims['preferred_username'], 'ZLN8001')
+        self.assertEqual(claims['given_name'], 'Jan')
+        self.assertEqual(claims['family_name'], 'Novák')
+        self.assertEqual(claims['name'], 'Jan Novák')
+        self.assertEqual(claims['role'], 'Trenér')
+        self.assertEqual(claims['email'], 'zln8001@clenove.example')
+
+    def test_userinfo_returns_same_claims(self):
+        tokens = self._login_flow()
+        id_claims = jwt.decode(tokens['id_token'], options={'verify_signature': False})
+        response = self._userinfo(tokens['access_token'])
+        self.assertEqual(response.status_code, 200)
+        info = response.json()
+        for claim in ('sub', 'preferred_username', 'given_name', 'family_name', 'name', 'role', 'email'):
+            self.assertEqual(info[claim], id_claims[claim], claim)
+
+    def test_real_email_never_leaves_the_is(self):
+        tokens = self._login_flow()
+        id_claims = jwt.decode(tokens['id_token'], options={'verify_signature': False})
+        self.assertNotIn('rodic@example.com', str(id_claims))
+        self.assertNotIn('rodic@example.com', self._userinfo(tokens['access_token']).content.decode())
+
+    def test_account_without_role_has_no_role_claim(self):
+        self.account.role = None
+        self.account.save()
+        tokens = self._login_flow()
+        self.assertNotIn('role', jwt.decode(tokens['id_token'], options={'verify_signature': False}))
+        self.assertNotIn('role', self._userinfo(tokens['access_token']).json())
+
+    def test_openid_scope_alone_gives_only_sub(self):
+        tokens = self._login_flow(scope='openid')
+        claims = jwt.decode(tokens['id_token'], options={'verify_signature': False})
+        info = self._userinfo(tokens['access_token']).json()
+        for body in (claims, info):
+            self.assertEqual(body['sub'], str(self.account.pk))
+            for claim in ('name', 'given_name', 'family_name', 'preferred_username', 'role', 'email'):
+                self.assertNotIn(claim, body)
+
+    def test_id_token_is_signed_with_rs256(self):
+        header = jwt.get_unverified_header(self._login_flow()['id_token'])
+        self.assertEqual(header['alg'], 'RS256')
+
+    def test_discovery_document_is_served(self):
+        response = self.client.get('/o/.well-known/openid-configuration')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('authorization_endpoint', response.json())
+
+    def test_anonymous_authorize_redirects_to_login(self):
+        response = self.client.get('/o/authorize/', {
+            'response_type': 'code',
+            'client_id': self.application.client_id,
+            'redirect_uri': REDIRECT_URI,
+            'scope': 'openid',
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response['Location'].startswith('/login/?next='), response['Location'])
+
+    def test_unregistered_redirect_uri_is_rejected(self):
+        self.client.force_login(self.account)
+        response = self.client.get('/o/authorize/', {
+            'response_type': 'code',
+            'client_id': self.application.client_id,
+            'redirect_uri': 'https://evil.example/cb',
+            'scope': 'openid',
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(response.has_header('Location'))
+
+    def test_deactivated_account_is_sent_back_to_login(self):
+        self.client.force_login(self.account)
+        self.account.is_active = False
+        self.account.save()
+        response = self.client.get('/o/authorize/', {
+            'response_type': 'code',
+            'client_id': self.application.client_id,
+            'redirect_uri': REDIRECT_URI,
+            'scope': 'openid',
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response['Location'].startswith('/login/'), response['Location'])
+
+    def test_refresh_token_is_refused_after_deactivation(self):
+        tokens = self._login_flow()
+        self.account.is_active = False
+        self.account.save()
+        response = self.client.post('/o/token/', {
+            'grant_type': 'refresh_token',
+            'refresh_token': tokens['refresh_token'],
+            'client_id': self.application.client_id,
+            'client_secret': CLIENT_SECRET,
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()['error'], 'invalid_grant')
+
+    def test_management_urls_are_not_exposed(self):
+        self.client.force_login(self.account)
+        self.assertEqual(self.client.get('/o/applications/').status_code, 404)

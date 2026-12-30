@@ -76,7 +76,8 @@ INSTALLED_APPS = [
     'orienteering_accounts.sprint_relays',
     'anymail',
     "crispy_forms",
-    "crispy_bootstrap5"
+    "crispy_bootstrap5",
+    'oauth2_provider',
 ]
 
 CRISPY_ALLOWED_TEMPLATE_PACKS = "bootstrap5"
@@ -299,6 +300,18 @@ TEMPLATE_DATE_FORMAT = '%d.%m.%Y'
 X_FRAME_OPTIONS = 'DENY'
 
 API_SECRET = config('PROJECT_API_SECRET', '')
+
+OIDC_EMAIL_DOMAIN = config('PROJECT_OIDC_EMAIL_DOMAIN', default='')
+
+OAUTH2_PROVIDER = {
+    'OIDC_ENABLED': True,
+    'OIDC_RSA_PRIVATE_KEY': config('PROJECT_OIDC_RSA_PRIVATE_KEY', default='').replace('\\n', '\n'),
+    'OIDC_ISS_ENDPOINT': config('PROJECT_OIDC_ISS_ENDPOINT', default=''),
+    'OAUTH2_VALIDATOR_CLASS': 'orienteering_accounts.account.oidc.AccountOAuth2Validator',
+    'SCOPES': {'openid': 'OpenID Connect', 'profile': 'Profil', 'email': 'E-mail'},
+    'PKCE_REQUIRED': False,
+    'ALLOWED_REDIRECT_URI_SCHEMES': ['https'],
+}
 
 EVENT_PAYMENT_EMAILS_SEND_TO = config('PROJECT_EVENT_PAYMENT_EMAILS_SEND_TO', default='', cast=Csv())
 ACCOUNT_CREATED_EMAILS_SEND_TO = config('PROJECT_ACCOUNT_CREATED_EMAILS_SEND_TO', default='', cast=Csv())

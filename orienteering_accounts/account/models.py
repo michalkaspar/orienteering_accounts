@@ -438,6 +438,10 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
         return f"{self.last_name} {self.first_name}"
 
     @property
+    def oidc_email(self) -> str:
+        return f"{self.registration_number}@{settings.OIDC_EMAIL_DOMAIN}".lower()
+
+    @property
     def balance(self) -> Decimal:
         return self.init_balance + Decimal(
             str(
