@@ -12,6 +12,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.contenttypes.models import ContentType
 from django.core.files.base import ContentFile
 from django.db import transaction
+from django.db.models import Q
 from django.http import HttpResponseRedirect, HttpResponse, Http404
 from django.shortcuts import get_object_or_404
 from django.urls import reverse, reverse_lazy
@@ -401,6 +402,13 @@ class RoleEditView(LoginRequiredMixin, PermissionsRequiredMixin, UpdateView):
     permissions_required = perms.role_edit_perms
     template_name = 'account/role/edit.html'
     form_class = RoleForm
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['accounts_without_email'] = self.object.accounts.filter(
+            Q(email__isnull=True) | Q(email='')
+        ).order_by('last_name', 'first_name')
+        return context
 
     def get_success_url(self):
         return reverse('accounts:role:list')

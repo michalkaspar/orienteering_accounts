@@ -89,6 +89,14 @@ class Role(BaseModel):
     permissions = models.ManyToManyField(
         "account.Permission", related_name="roles", blank=True, verbose_name=_("Práva")
     )
+    requires_email_2fa = models.BooleanField(
+        default=False,
+        verbose_name=_("Vyžadovat při přihlášení kód z e-mailu"),
+        help_text=_(
+            "Po zadání hesla přijde členům s touto rolí na e-mail čtyřmístný kód. "
+            "Kdo nemá v ISu e-mail, nepřihlásí se."
+        ),
+    )
 
     def __str__(self):
         return self.name
