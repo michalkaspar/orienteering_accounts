@@ -49,18 +49,24 @@ class PasswordLinkRequestForm(forms.Form):
             return
 
         # cache.add sets the TTL once, incr keeps it, so every counter expires.
+        # Only links that are sent count: a refused request gives back what it took.
         counters = [
             (f'password-link:{registration_number}', 60 * 60, settings.PASSWORD_LINK_MAX_PER_HOUR),
             (f'password-link-day:{registration_number}', 60 * 60 * 24, settings.PASSWORD_LINK_MAX_PER_DAY),
             ('password-link-global', 60 * 60, settings.PASSWORD_LINK_GLOBAL_MAX_PER_HOUR),
         ]
-        over_limit = False
+        taken = []
         for key, timeout, maximum in counters:
             cache.add(key, 0, timeout)
+            taken.append(key)
             if cache.incr(key) > maximum:
-                over_limit = True
-        if over_limit:
-            return
+                for taken_key in taken:
+                    try:
+                        cache.decr(taken_key)
+                    except ValueError:
+                        # The counter expired meanwhile, nothing to give back.
+                        pass
+                return
 
         path = reverse('password_reset_confirm', kwargs={
             'uidb64': urlsafe_base64_encode(force_bytes(account.pk)),

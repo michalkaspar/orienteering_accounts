@@ -176,6 +176,33 @@ class PasswordLinkTestCase(TestCase):
         self.assertEqual(len(mail.outbox), 2)
         self.assertEqual({(r.status_code, r.url) for r in responses}, {(302, reverse('password_reset_done'))})
 
+    @override_settings(PASSWORD_LINK_MAX_PER_HOUR=3, PASSWORD_LINK_GLOBAL_MAX_PER_HOUR=5)
+    def test_refused_requests_do_not_use_up_the_global_cap(self):
+        for number in ('ZLN8002', 'ZLN8003'):
+            baker.make('account.Account', registration_number=number, email=f'{number}@example.com', email2='')
+        for _ in range(20):
+            self.request_link('ZLN8001')
+        self.assertEqual(len(mail.outbox), 3)
+        self.request_link('ZLN8002')
+        self.request_link('ZLN8003')
+        self.assertEqual(len(mail.outbox), 5)
+
+    @override_settings(PASSWORD_LINK_MAX_PER_HOUR=1, PASSWORD_LINK_MAX_PER_DAY=6)
+    def test_requests_refused_by_the_hourly_limit_do_not_use_up_the_daily_one(self):
+        for _ in range(10):
+            self.request_link()
+        self.assertEqual(len(mail.outbox), 1)
+        cache.delete('password-link:ZLN8001')
+        self.request_link()
+        self.assertEqual(len(mail.outbox), 2)
+
+    @override_settings(PASSWORD_LINK_MAX_PER_HOUR=100, PASSWORD_LINK_MAX_PER_DAY=2, PASSWORD_LINK_GLOBAL_MAX_PER_HOUR=5)
+    def test_requests_refused_by_the_daily_limit_do_not_use_up_the_global_cap(self):
+        for _ in range(10):
+            self.request_link()
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual(cache.get('password-link-global'), 2)
+
     def test_mail_failure_gives_same_response_as_unknown_number(self):
         unknown = self.request_link('XXX0000')
         with mock.patch('orienteering_accounts.core.utils.emails.send_email', side_effect=RuntimeError('smtp down')):
