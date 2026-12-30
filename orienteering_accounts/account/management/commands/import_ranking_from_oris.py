@@ -7,6 +7,7 @@ from django.conf import settings
 from django.core.management import BaseCommand
 
 from orienteering_accounts.account.models import Account, YearEndRanking
+from orienteering_accounts.oris import choices as oris_choices
 from orienteering_accounts.oris.client import ORISClient
 from orienteering_accounts.oris.models import UserRanking, Gender
 from orienteering_accounts.core.utils import date as date_utils
@@ -20,9 +21,14 @@ class Command(BaseCommand):
         parser.add_argument('--date', type=str, help='Date for ranking in YYYY-MM-DD format')
 
     @staticmethod
-    def save_year_end_ranking(date_: date, ranking: typing.List[UserRanking]):
+    def save_year_end_ranking(date_: date):
+        """Forest ranking, the contribution of the club to accommodation depends on it. Sprint relays use the sprint one."""
         if (date_.month, date_.day) != (12, 31):
             return
+        ranking = [
+            user for gender in (Gender.MALE, Gender.FEMALE)
+            for user in ORISClient.get_ranking(gender=gender, date_=date_, rank_type=oris_choices.RANKING_FOREST)
+        ]
         positions = {user.registration_number: user.index for user in ranking}
         for account in Account.objects.filter(registration_number__in=positions):
             YearEndRanking.objects.update_or_create(
@@ -61,7 +67,7 @@ class Command(BaseCommand):
 
         man_ranking = ORISClient.get_ranking(gender=Gender.MALE, date_=date_)
         woman_ranking = ORISClient.get_ranking(gender=Gender.FEMALE, date_=date_)
-        self.save_year_end_ranking(date_, man_ranking + woman_ranking)
+        self.save_year_end_ranking(date_)
         clubs = ORISClient.get_clubs()
         club_hosting = ORISClient.get_club_hosting()
 

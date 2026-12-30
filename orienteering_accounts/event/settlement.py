@@ -229,10 +229,10 @@ class Settlement:
                 return ZERO, _('Klub přispívá jen licencím E, A, R a B.')
             position = self.ranking_positions.get(account.pk)
             if position is None:
-                return ZERO, _('Licence B, ale v rankingu k 31. 12. %(year)s není.') % {'year': year - 1}
+                return ZERO, _('Licence B, ale v lesním rankingu k 31. 12. %(year)s není.') % {'year': year - 1}
             if position <= 100:
-                return per_night(200, _('Licence B, %(position)s. v rankingu: 200 Kč za noc.') % {'position': position})
-            return ZERO, _('Licence B, ale v rankingu až %(position)s.') % {'position': position}
+                return per_night(200, _('Licence B, %(position)s. v lesním rankingu: 200 Kč za noc.') % {'position': position})
+            return ZERO, _('Licence B, ale v lesním rankingu až %(position)s.') % {'position': position}
 
         return ZERO, _('Na tomto druhu závodu klub na ubytování nepřispívá.')
 

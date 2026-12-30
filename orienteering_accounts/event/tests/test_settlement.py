@@ -15,6 +15,8 @@ from orienteering_accounts.account.management.commands.import_ranking_from_oris 
 from orienteering_accounts.entry.models import Entry, EntryCost
 from orienteering_accounts.event.models import Event, SharedCost
 from orienteering_accounts.event.settlement import Settlement, split_equally
+from orienteering_accounts.oris import choices as oris_choices
+from orienteering_accounts.oris.models import Gender
 
 CLIENT = 'orienteering_accounts.oris.client.ORISClient.'
 SIGNALS = 'orienteering_accounts.account.signals.'
@@ -374,9 +376,11 @@ class YearEndRankingTestCase(TestCase):
 
     def test_only_the_ranking_of_december_31_is_kept(self):
         account = baker.make(Account, registration_number='TZL7501')
-        ranking = [mock.Mock(registration_number='TZL7501', index=57), mock.Mock(registration_number='ABC7501', index=1)]
-        RankingCommand.save_year_end_ranking(date(2026, 11, 30), ranking)
-        self.assertFalse(YearEndRanking.objects.exists())
-        for _ in range(2):
-            RankingCommand.save_year_end_ranking(date(2026, 12, 31), ranking)
+        man = [mock.Mock(registration_number='TZL7501', index=57), mock.Mock(registration_number='ABC7501', index=1)]
+        with mock.patch(CLIENT + 'get_ranking', side_effect=lambda gender, **kwargs: man if gender == Gender.MALE else []) as get_ranking:
+            RankingCommand.save_year_end_ranking(date(2026, 11, 30))
+            self.assertFalse(YearEndRanking.objects.exists())
+            for _ in range(2):
+                RankingCommand.save_year_end_ranking(date(2026, 12, 31))
+        self.assertEqual({call[1]['rank_type'] for call in get_ranking.call_args_list}, {oris_choices.RANKING_FOREST})
         self.assertEqual(YearEndRanking.objects.values_list('account', 'year', 'position').get(), (account.pk, 2026, 57))
