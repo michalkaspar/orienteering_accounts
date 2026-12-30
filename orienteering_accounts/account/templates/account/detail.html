@@ -31,9 +31,9 @@
         {% if object.email2 %}
             <div><dt>{% trans "Email2" %}</dt><dd>{{ object.email2 }}</dd></div>
         {% endif %}
-        {% if object.ranking %}
-            <div><dt>{% trans "Ranking" %} ({{ object.ranking.date|format_date }})</dt><dd>{{ object.ranking.index }}. {% trans "místo" %}, {{ object.ranking.points }} {% trans "bodů" %}, {% trans "minule" %} {{ object.ranking.last_index }}.</dd></div>
-        {% endif %}
+        {% for name, ranking in object.rankings %}
+            <div><dt>{{ name }} ({{ ranking.date|format_date }})</dt><dd>{{ ranking.index }}. {% trans "místo" %} <span class="facts__more">{{ ranking.points|floatformat:"1g" }} {% trans "bodů" %}{% if ranking.last_index %}, {% trans "minule" %} {{ ranking.last_index }}.{% endif %}</span></dd></div>
+        {% endfor %}
     </dl>
 
     {% include "account/includes/transactions.html" %}

@@ -416,14 +416,18 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--skob-navy); }
 
 /* ---------- Account ---------- */
 
+/* Every fact is as wide as its text, so an e-mail address breaks only when it is wider than the whole panel. */
 .facts {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
-    gap: 0.9rem 1.5rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.9rem 2.5rem;
 }
+
+.facts > div { max-width: 100%; }
 
 .facts dt { color: var(--skob-muted); font-size: 0.85rem; font-weight: 400; }
 .facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.facts__more { color: var(--skob-muted); font-size: 0.85rem; font-weight: 400; }
 
 .balance {
     display: flex;

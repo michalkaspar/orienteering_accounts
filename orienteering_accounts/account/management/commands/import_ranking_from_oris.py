@@ -35,6 +35,21 @@ class Command(BaseCommand):
                 account=account, year=date_.year, defaults={'position': positions[account.registration_number]}
             )
 
+    @staticmethod
+    def save_club_rankings(ranking_db_client, rankings: typing.Dict[str, typing.List[UserRanking]],
+                           registration_numbers: typing.Collection[str]):
+        """Positions of the club members for their account page, one hash for each kind of the ranking."""
+        for key, ranking in rankings.items():
+            members = {
+                user.registration_number: user.json() for user in ranking
+                if user.registration_number in registration_numbers
+            }
+            if members:
+                pipeline = ranking_db_client.pipeline()
+                pipeline.delete(key)  # whoever is not in the ranking any more must not keep the old position
+                pipeline.hset(key, mapping=members)
+                pipeline.execute()
+
     def handle(self, **options):
 
         def separate_elite_and_other_users(ranking) -> typing.Tuple[typing.List[UserRanking], typing.List[UserRanking]]:
@@ -87,6 +102,17 @@ class Command(BaseCommand):
         elite_woman_ranking_users, other_woman_ranking_users = separate_elite_and_other_users(woman_ranking)
 
         ranking_db_client = redis.Redis.from_url(f"{settings.REDIS_LOCATION}/{settings.REDIS_RANKING_DB_NUMBER}")
+        #  An older ranking is imported only for the sprint relays, the account page keeps the latest one
+        if date_ >= date_utils.get_last_date_of_previous_month():
+            forest_ranking = [
+                user for gender in (Gender.MALE, Gender.FEMALE)
+                for user in ORISClient.get_ranking(gender=gender, date_=date_, rank_type=oris_choices.RANKING_FOREST)
+            ]
+            self.save_club_rankings(ranking_db_client, {
+                settings.REDIS_CLUB_USER_FOREST_RANKING_KEY: forest_ranking,
+                settings.REDIS_CLUB_USER_RANKING_KEY: man_ranking + woman_ranking,
+            }, registration_numbers_of_club_users)
+
         ranking_db_client.delete(cache_key)
 
         #  We combine the rankings for man and woman into one list e.g. woman 1, man 1, woman 2, man 2, ...
@@ -95,21 +121,6 @@ class Command(BaseCommand):
             elite_woman_ranking_users + other_woman_ranking_users,
             elite_man_ranking_users + other_man_ranking_users
         ):
-
-            if man_ranking_user.registration_number in registration_numbers_of_club_users:
-                ranking_db_client.hset(
-                    settings.REDIS_CLUB_USER_RANKING_KEY,
-                    man_ranking_user.registration_number,
-                    man_ranking_user.json()
-                )
-
-            if woman_ranking_user.registration_number in registration_numbers_of_club_users:
-                ranking_db_client.hset(
-                    settings.REDIS_CLUB_USER_RANKING_KEY,
-                    woman_ranking_user.registration_number,
-                    woman_ranking_user.json()
-                )
-
             ranking_db_client.rpush(
                 cache_key,
                 woman_ranking_user.json(),
