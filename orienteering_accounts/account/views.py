@@ -23,14 +23,13 @@ from django.views.generic import CreateView, DetailView, UpdateView, ListView, T
 from django.utils.translation import ugettext_lazy as _, gettext
 from django_filters.views import FilterView
 
-from oauth2_provider.models import AccessToken, IDToken, RefreshToken
-
 from orienteering_accounts.account.filters import AccountFilter
 from orienteering_accounts.account.forms import TransactionAddForm, AccountEditForm, PaymentPeriodForm, \
     TransactionEditForm, MembershipSeasonForm, BankTransactionAssignForm
 from orienteering_accounts.account.models import Transaction, Account, PaymentPeriod, BankTransaction, MembershipSeason
 from orienteering_accounts.account import perms
 from orienteering_accounts.account.forms import RoleForm
+from orienteering_accounts.account.oidc import revoke_oauth_tokens
 from orienteering_accounts.account.membership_check import get_membership_check
 from orienteering_accounts.account.models import Role
 
@@ -139,11 +138,7 @@ class PasswordLinkConfirmView(SuccessMessageMixin, PasswordResetConfirmView):
 
     def form_valid(self, form):
         response = super().form_valid(form)
-        # Sign the member out of WordPress: refresh tokens die with their access tokens, ID tokens cascade.
-        user = form.user
-        RefreshToken.objects.filter(user=user).delete()
-        AccessToken.objects.filter(user=user).delete()
-        IDToken.objects.filter(user=user).delete()
+        revoke_oauth_tokens(form.user)
         return response
 
 
@@ -246,6 +241,11 @@ class AccountPasswordSetView(LoginRequiredMixin, PermissionsRequiredMixin, Passw
         kwargs = super().get_form_kwargs()
         kwargs.update(user=Account.objects.get(pk=self.kwargs['pk']))
         return kwargs
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        revoke_oauth_tokens(form.user)
+        return response
 
     def get_context_data(self, **kwargs):
         context_data = super().get_context_data(**kwargs)

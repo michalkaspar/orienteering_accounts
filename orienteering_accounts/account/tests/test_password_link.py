@@ -11,9 +11,9 @@ from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 from model_bakery import baker
-from oauth2_provider.models import AccessToken, Application, IDToken, RefreshToken
+from oauth2_provider.models import AccessToken, Application, Grant, IDToken, RefreshToken
 
-from orienteering_accounts.account.models import Account
+from orienteering_accounts.account.models import Account, Permission
 
 NEW_PASSWORD = 'Xk29!hdjq'
 
@@ -253,6 +253,10 @@ class PasswordLinkTestCase(TestCase):
             user=account, application=application, token=f'access-{suffix}', expires=expires, id_token=id_token,
         )
         RefreshToken.objects.create(user=account, application=application, token=f'refresh-{suffix}', access_token=access)
+        Grant.objects.create(
+            user=account, application=application, code=f'code-{suffix}', expires=expires,
+            redirect_uri='https://web.example/cb',
+        )
 
     def test_setting_a_password_deletes_only_that_accounts_tokens(self):
         other = baker.make('account.Account', registration_number='ZLN8002', email='jiny@example.com', email2='')
@@ -266,9 +270,11 @@ class PasswordLinkTestCase(TestCase):
         self.assertFalse(AccessToken.objects.filter(user=self.account).exists())
         self.assertFalse(RefreshToken.objects.filter(user=self.account).exists())
         self.assertFalse(IDToken.objects.filter(user=self.account).exists())
+        self.assertFalse(Grant.objects.filter(user=self.account).exists())
         self.assertTrue(AccessToken.objects.filter(user=other).exists())
         self.assertTrue(RefreshToken.objects.filter(user=other).exists())
         self.assertTrue(IDToken.objects.filter(user=other).exists())
+        self.assertTrue(Grant.objects.filter(user=other).exists())
 
     def test_rejected_password_keeps_tokens(self):
         self._make_tokens(self.account, 'mine')
@@ -276,3 +282,20 @@ class PasswordLinkTestCase(TestCase):
         response = self.client.get(self.link_from_mail(), follow=True)
         self.client.post(response.request['PATH_INFO'], {'new_password1': '12345678', 'new_password2': '12345678'})
         self.assertTrue(RefreshToken.objects.filter(user=self.account).exists())
+
+    def test_administrator_setting_a_password_deletes_only_that_members_tokens(self):
+        role = baker.make('account.Role')
+        role.permissions.add(Permission.objects.get_or_create(code='edit_account', defaults={'name': 'edit_account'})[0])
+        admin = baker.make('account.Account', role=role)
+        self._make_tokens(self.account, 'member')
+        self._make_tokens(admin, 'admin')
+        self.client.force_login(admin)
+        response = self.client.post(reverse('accounts:password_change', args=[self.account.pk]), {
+            'new_password1': NEW_PASSWORD, 'new_password2': NEW_PASSWORD,
+        })
+        self.assertEqual(response.status_code, 302)
+        self.account.refresh_from_db()
+        self.assertTrue(self.account.check_password(NEW_PASSWORD))
+        for model in (AccessToken, RefreshToken, IDToken, Grant):
+            self.assertFalse(model.objects.filter(user=self.account).exists(), model)
+            self.assertTrue(model.objects.filter(user=admin).exists(), model)

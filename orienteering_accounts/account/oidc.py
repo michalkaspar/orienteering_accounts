@@ -1,8 +1,19 @@
 from datetime import timedelta
 
 from django.utils import timezone
+from oauth2_provider.models import AccessToken, Grant, IDToken, RefreshToken
 from oauth2_provider.oauth2_validators import OAuth2Validator
 from oauth2_provider.settings import oauth2_settings
+
+
+def revoke_oauth_tokens(account):
+    """Sign the account out of every relying party: delete all its tokens and unexchanged authorization codes."""
+    # RefreshToken.access_token is SET_NULL, so refresh tokens do not die with their access tokens.
+    # An access token does not delete its ID token (the cascade runs the other way), so each model is cleared.
+    RefreshToken.objects.filter(user=account).delete()
+    AccessToken.objects.filter(user=account).delete()
+    IDToken.objects.filter(user=account).delete()
+    Grant.objects.filter(user=account).delete()
 
 
 class AccountOAuth2Validator(OAuth2Validator):
