@@ -22,6 +22,7 @@
 
     <form method="post" id="settlement-form" data-preview-url="{{ request.path }}?preview=1">
         {% csrf_token %}
+        <input type="hidden" name="version" value="{{ version }}">
 
         <h2>{% trans "1. Zkontroluj, co přišlo z ORISu" %}</h2>
         <div class="panel cost__fields">

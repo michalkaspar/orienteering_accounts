@@ -5,6 +5,7 @@ from decimal import Decimal, InvalidOperation
 from crispy_forms.helper import FormHelper
 from crispy_forms.layout import Layout, ButtonHolder, Submit
 from django import forms
+from django.core.validators import MaxValueValidator
 from django.db import transaction
 from django.utils.translation import gettext_lazy as _
 
@@ -13,6 +14,9 @@ from orienteering_accounts.entry.models import Entry, EntryCost
 from orienteering_accounts.event.models import Event, EventLeaderRule, SharedCost
 from orienteering_accounts.event.settlement import Settlement
 from orienteering_accounts.oris import choices as oris_choices
+
+
+MAX_COST = 9_999_999  # more does not fit into EntryCost and Transaction
 
 
 class EventForm(forms.ModelForm):
@@ -118,7 +122,7 @@ class SharedCostForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields['entries'].queryset = entries
         self.fields['kind'].choices = SharedCost.Kind.choices
-        self.fields['total'].min_value = 0
+        self.fields['total'].validators.append(MaxValueValidator(MAX_COST))
         # Fields hidden for the other kinds of costs come empty
         self.fields['nights'].required = False
         for name in ('kind', 'name', 'total', 'contribution', 'fixed_amount', 'nights'):
