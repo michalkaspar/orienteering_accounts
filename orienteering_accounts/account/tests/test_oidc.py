@@ -193,6 +193,16 @@ class OidcTestCase(TestCase):
         self.account.save()
         self.assertEqual(self._userinfo(tokens['access_token']).status_code, 401)
 
+    def test_jwks_document_is_served(self):
+        response = self.client.get('/o/.well-known/jwks.json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()['keys']), 1)
+
+    def test_endpoints_wordpress_does_not_need_are_not_exposed(self):
+        for url in ('/o/revoke_token/', '/o/introspect/', '/o/logout/'):
+            self.assertEqual(self.client.get(url).status_code, 404, url)
+            self.assertEqual(self.client.post(url).status_code, 404, url)
+
     def test_management_urls_are_not_exposed(self):
         self.client.force_login(self.account)
         self.assertEqual(self.client.get('/o/applications/').status_code, 404)
