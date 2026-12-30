@@ -5,6 +5,7 @@ from decimal import Decimal
 import requests
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.exceptions import PermissionDenied
 from django.db.models import QuerySet
 from django.utils import timezone
 from django.views import View
@@ -48,6 +49,8 @@ class EventDetail(LoginRequiredMixin, PermissionsRequiredMixin, View):
         })
 
     def post(self, request, pk):
+        if not any(perm(request.user) for perm in perms.event_edit_perms):
+            raise PermissionDenied
         event = get_object_or_404(Event, pk=pk)
         form = EventForm(request.POST, instance=event)
         if not form.is_valid():
