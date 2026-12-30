@@ -10,13 +10,13 @@
     <table class="table table-stack">
       <thead>
         <tr>
-            {% sortable_th request "last_name" "Příjmení" %}
-            {% sortable_th request "first_name" "Křestní jméno" %}
-            {% sortable_th request "registration_number" "Registrační číslo" %}
-            {% sortable_th request "email" "Email" %}
-            {% sortable_th request "balance" "Zůstatek" "num" %}
-            {% sortable_th request "membership_paid_to" "Příspěvky do" %}
-            {% sortable_th request "is_active" "Aktivní" %}
+            <th scope="col">{% trans "Příjmení" %}</th>
+            <th scope="col">{% trans "Křestní jméno" %}</th>
+            <th scope="col">{% trans "Registrační číslo" %}</th>
+            <th scope="col">{% trans "Email" %}</th>
+            <th scope="col" class="num">{% trans "Zůstatek" %}</th>
+            <th scope="col">{% trans "Příspěvky do" %}</th>
+            <th scope="col">{% trans "Aktivní" %}</th>
         </tr>
       </thead>
       <tbody>

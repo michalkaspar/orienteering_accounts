@@ -35,3 +35,9 @@ class WebDesignTestCase(TestCase):
         transaction = baker.make(Transaction, account=self.account, amount=100)
         response = self.client.get(reverse('accounts:transaction_delete', args=[transaction.pk]))
         self.assertContains(response, f'href="{reverse("accounts:detail", args=[self.account.pk])}"')
+
+    def test_search_in_the_address_keeps_the_default_filter_of_events(self):
+        response = self.client.get(reverse('events:list'), {'q': 'noc', 'sort': '-2'})
+        self.assertIs(response.context['filter'].form.cleaned_data['handled'], True)
+        response = self.client.get(reverse('events:list'), {'handled': 'unknown'})
+        self.assertIsNone(response.context['filter'].form.cleaned_data['handled'])

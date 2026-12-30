@@ -1,1 +1,0 @@
-<th scope="col"{% if css_class %} class="{{ css_class }}"{% endif %}{% if is_active %} aria-sort="{% if desc %}descending{% else %}ascending{% endif %}"{% endif %}><a href="{{ url }}"{% if is_active %} class="is-sorted"{% endif %}>{{ label }}{% if is_active %} <i class="fa fa-caret-{% if desc %}down{% else %}up{% endif %}"></i>{% endif %}</a></th>

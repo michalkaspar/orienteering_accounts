@@ -102,26 +102,7 @@ class EventBills(View):
         if not without_results and event.is_waiting_for_results:
             return render(request, 'event/event_bills_no_results.html', {'event': event})
 
-        # Get sorting parameters from query string
-        sort_by = request.GET.get('sort', 'account__registration_number')
-        order = request.GET.get('order', 'asc')
-        
-        # Define allowed sort fields to prevent SQL injection
-        allowed_sorts = {
-            'name': 'account__last_name',
-            'registration_number': 'account__registration_number',
-            'category': 'category_name',
-            'fee': 'fee',
-        }
-        
-        # Validate and get the sort field
-        sort_field = allowed_sorts.get(sort_by, 'account__registration_number')
-        
-        # Apply order direction
-        if order == 'desc':
-            sort_field = f'-{sort_field}'
-        
-        entries_qs = event.entries.order_by(sort_field)
+        entries_qs = event.entries.order_by('account__registration_number')
 
         formset = EventEntryBillFormSet(queryset=entries_qs)
         local_debt_sum = sum(form.initial['debt'] for form in formset.forms)
@@ -136,9 +117,6 @@ class EventBills(View):
         return render(request, 'event/event_bills.html', {
             'event': event,
             'formset': formset,
-            'without_results': without_results,
-            'current_sort': sort_by,
-            'current_order': order,
             'event_balance': event_balance,
             'local_debt_sum': local_debt_sum,
             'debt_mismatch': debt_mismatch,

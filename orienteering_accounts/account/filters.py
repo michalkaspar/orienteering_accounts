@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import django_filters
 from crispy_forms.helper import FormHelper
-from crispy_forms.layout import Layout, ButtonHolder, Submit, HTML
+from crispy_forms.layout import Layout, ButtonHolder, HTML
 from django.db.models import Sum, Q, F, Max
 from django.db.models.functions import Coalesce
 from django.urls import reverse
@@ -14,26 +14,6 @@ from orienteering_accounts.core.utils.forms import YES_NO_CHOICES
 
 
 class AccountFilter(django_filters.FilterSet):
-    registration_number = django_filters.CharFilter(
-        field_name='registration_number',
-        lookup_expr='icontains',
-        label=_('Registrační číslo')
-    )
-    last_name = django_filters.CharFilter(
-        field_name='last_name',
-        lookup_expr='icontains',
-        label=_('Příjmení')
-    )
-    first_name = django_filters.CharFilter(
-        field_name='first_name',
-        lookup_expr='icontains',
-        label=_('Křestní jméno')
-    )
-    email = django_filters.CharFilter(
-        field_name='email',
-        lookup_expr='icontains',
-        label=_('Email')
-    )
     is_active = django_filters.BooleanFilter(
         field_name='is_active',
         label=_('Aktivní')
@@ -41,7 +21,7 @@ class AccountFilter(django_filters.FilterSet):
 
     class Meta:
         model = Account
-        fields = ['registration_number', 'first_name', 'last_name', 'email', 'is_active']
+        fields = ['is_active']
 
     def __init__(self, data=None, *args, **kwargs):
         super().__init__(data, queryset=Account.all_objects.all(), *args, **kwargs)
@@ -58,13 +38,8 @@ class AccountFilter(django_filters.FilterSet):
         self.form.helper = FormHelper()
         self.form.helper.form_method = 'GET'
         self.form.helper.layout = Layout(
-            'registration_number',
-            'first_name',
-            'last_name',
-            'email',
             'is_active',
             ButtonHolder(
-                Submit('search', 'Hledat', css_class='btn btn-success'),
                 HTML(f'<a href="{reverse("accounts:export")}" class="btn btn-secondary">{_("Export")}</a>'),
                 css_class="modal-footer"
             )

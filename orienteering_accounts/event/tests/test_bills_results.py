@@ -54,7 +54,6 @@ class BillsWaitForResultsTestCase(TestCase):
         response = self._open('?without_results=1')
         initial = self._initial(response)
         self.assertEqual((initial['debt'], initial['debt_note']), (Decimal(0), None))
-        self.assertContains(response, '?without_results=1&sort=name')
 
     def test_training_and_multi_stage_events_do_not_wait(self):
         for level, discipline in ((15, 12), (19, 17), (6, 20), (22, 21), (16, 13)):

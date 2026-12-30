@@ -15,41 +15,13 @@
         {% csrf_token %}
         {{ formset.management_form }}
         <div class="table-responsive">
-        <table class="table table-stack">
+        <table class="table table-stack" data-no-search>
         <thead>
             <tr>
-                <th>
-                    <a href="?{% if without_results %}without_results=1&{% endif %}sort=name&order={% if current_sort == 'name' and current_order == 'asc' %}desc{% else %}asc{% endif %}">
-                        {% trans "Jméno a Příjmení" %}
-                        {% if current_sort == 'name' %}
-                            {% if current_order == 'asc' %}▲{% else %}▼{% endif %}
-                        {% endif %}
-                    </a>
-                </th>
-                <th>
-                    <a href="?{% if without_results %}without_results=1&{% endif %}sort=registration_number&order={% if current_sort == 'registration_number' and current_order == 'asc' %}desc{% else %}asc{% endif %}">
-                        {% trans "Registrační číslo" %}
-                        {% if current_sort == 'registration_number' %}
-                            {% if current_order == 'asc' %}▲{% else %}▼{% endif %}
-                        {% endif %}
-                    </a>
-                </th>
-                <th>
-                    <a href="?{% if without_results %}without_results=1&{% endif %}sort=category&order={% if current_sort == 'category' and current_order == 'asc' %}desc{% else %}asc{% endif %}">
-                        {% trans "Kategorie" %}
-                        {% if current_sort == 'category' %}
-                            {% if current_order == 'asc' %}▲{% else %}▼{% endif %}
-                        {% endif %}
-                    </a>
-                </th>
-                <th class="num">
-                    <a href="?{% if without_results %}without_results=1&{% endif %}sort=fee&order={% if current_sort == 'fee' and current_order == 'asc' %}desc{% else %}asc{% endif %}">
-                        {% trans "Startovné" %}
-                        {% if current_sort == 'fee' %}
-                            {% if current_order == 'asc' %}▲{% else %}▼{% endif %}
-                        {% endif %}
-                    </a>
-                </th>
+                <th>{% trans "Jméno a Příjmení" %}</th>
+                <th>{% trans "Registrační číslo" %}</th>
+                <th>{% trans "Kategorie" %}</th>
+                <th class="num">{% trans "Startovné" %}</th>
                 <th class="num">{% trans "Startovné po příspěvku oddílu" %}</th>
                 {% for _, additional_service in event.additional_services.items %}
                     <th>{{ additional_service.NameCZ }}</th>
@@ -64,7 +36,7 @@
             {{ form.id }}
             {% with form.instance as entry %}
                 <tr>
-                    <td class="strong">{{ entry.account.full_name }}</td>
+                    <td class="strong" data-sort="{{ entry.account.full_name_inv }}">{{ entry.account.full_name }}</td>
                     <td>{{ entry.account.registration_number }}</td>
                     <td>{{ entry.category_name }}</td>
                     <td class="num">{{ entry.fee }}{% if event.currency != "CZK" %} {{ event.currency }}{% endif %}</td>

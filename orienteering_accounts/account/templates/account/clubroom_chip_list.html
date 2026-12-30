@@ -13,10 +13,10 @@
     <table class="table table-stack">
       <thead>
         <tr>
-            {% sortable_th request "last_name" "Příjmení" %}
-            {% sortable_th request "first_name" "Křestní jméno" %}
-            {% sortable_th request "registration_number" "Registrační číslo" %}
-            {% sortable_th request "clubroom_chip_number" "Číslo čipu" %}
+            <th scope="col">{% trans "Příjmení" %}</th>
+            <th scope="col">{% trans "Křestní jméno" %}</th>
+            <th scope="col">{% trans "Registrační číslo" %}</th>
+            <th scope="col">{% trans "Číslo čipu" %}</th>
         </tr>
       </thead>
       <tbody>

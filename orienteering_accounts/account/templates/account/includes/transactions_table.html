@@ -4,7 +4,7 @@
 <table class="table table-stack tx-table">
     <thead>
     <tr>
-        <th scope="col"><span class="visually-hidden">{% trans "Podrobnosti" %}</span></th>
+        <th scope="col" data-no-sort><span class="visually-hidden">{% trans "Podrobnosti" %}</span></th>
         <th scope="col">{% trans "Účel transakce" %}</th>
         <th scope="col">{% trans "Datum" %}</th>
         <th scope="col" class="num">{% trans "Částka" %}</th>
@@ -13,7 +13,7 @@
         <th scope="col">{% trans "Autor" %}</th>
         {% if not preview %}
             {% ifperm edit_transaction %}
-                <th scope="col">{% trans "Akce" %}</th>
+                <th scope="col" data-no-sort>{% trans "Akce" %}</th>
             {% endifperm %}
         {% endif %}
     </tr>
@@ -100,7 +100,7 @@
     {% endfor %}
 
     {% if show_init_balance and account.init_balance %}
-        <tr>
+        <tr class="pinned">
             <td></td>
             <td class="card-title">{% trans "Dluh z minulých let" %}</td>
             <td class="date">01.04.2021</td>
@@ -110,7 +110,7 @@
     {% endif %}
 
     {% if show_other_years_sum %}
-        <tr class="sum">
+        <tr class="sum pinned">
             <td></td>
             <td class="card-title" colspan="2">{% trans "Převod z minulých let" %}</td>
             <td class="num">{% transaction_amount account.get_transactions_other_sum %}</td>
