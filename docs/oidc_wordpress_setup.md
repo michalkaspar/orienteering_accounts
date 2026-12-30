@@ -176,15 +176,20 @@ e-mail address of the member is never sent. `email_verified` is not sent.
 
 ## 6. Tokens and password links
 
-- Refresh tokens last 30 days (`REFRESH_TOKEN_EXPIRE_SECONDS`). After that the
-  member has to log in again.
+- The IS refuses a refresh token 30 days after it was issued
+  (`REFRESH_TOKEN_EXPIRE_SECONDS`). Each refresh issues a new refresh token, so
+  a member who keeps using WordPress stays signed in. A member who is away for
+  more than 30 days has to sign in again.
 - When a member sets a password through the e-mail link, all OAuth tokens of
   that account are deleted. The member is signed out of WordPress at the next
   token refresh, not immediately.
-- Expired tokens stay in the database until they are purged. Schedule
+- Old tokens stay in the database until they are purged. Schedule
   `python manage.py cleartokens` to run daily (cron or the platform scheduler).
+  It only removes old rows. It is housekeeping and does not enforce expiry.
 - Password link limits, per registration number and overall. Beyond a limit
-  the IS sends nothing and gives the same response as for any request:
+  the IS sends nothing and gives the same response as for any request. A
+  request refused by one limit does not count against the others: only links
+  that are sent count against the daily and the overall limit.
 
   | Limit | Setting | Value |
   | --- | --- | --- |
