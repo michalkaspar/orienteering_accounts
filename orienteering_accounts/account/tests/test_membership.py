@@ -103,7 +103,8 @@ class PaymentToPeriodTestCase(TestCase):
     def test_full_payment(self):
         for number, born_year, amount in (('0801', 10, 5500), ('0802', 10, 5300), ('0001', 0, 3000), ('0002', 0, 1500)):
             with self.subTest(amount=amount):
-                period = self._pay_by_bank(make_account(number, born_year), 2027, amount)
+                account = make_account(number, born_year, is_inactive_member=amount == 1500)
+                period = self._pay_by_bank(account, 2027, amount)
                 self.assertEqual((period.year, period.kind), (2027, Kind.FULL))
 
     def test_two_halves(self):
@@ -119,12 +120,19 @@ class PaymentToPeriodTestCase(TestCase):
     def test_half_or_everything(self):
         cases = [
             # born, amount, period
-            (10, 2650, Kind.FIRST_HALF), (10, 2800, Kind.FIRST_HALF), (10, 4900, Kind.FULL), (10, 6000, Kind.FULL),
+            (10, 2750, Kind.FIRST_HALF), (10, 2800, Kind.FIRST_HALF), (10, 4900, Kind.FULL), (10, 6000, Kind.FULL),
             (20, 500, Kind.FULL),  # small children pay once a year
         ]
         for number, (born_year, amount, kind) in enumerate(cases, start=1001):
             with self.subTest(born_year=born_year, amount=amount):
                 self.assertEqual(self._pay_by_bank(make_account(number, born_year), 2027, amount).kind, kind)
+
+    @freeze_time('2027-02-01')
+    def test_low_payment_waits_for_the_treasurer(self):
+        # A small child, a child, an active adult who paid the inactive fee
+        for number, born_year, amount in (('0801', 20, 499), ('0802', 10, 2650), ('0001', 0, 1500)):
+            with self.subTest(amount=amount):
+                self.assertIsNone(self._pay_by_bank(make_account(number, born_year), 2027, amount))
 
     @freeze_time('2027-09-10')
     def test_new_member_in_autumn_pays_the_second_half(self):
@@ -175,7 +183,7 @@ class SeasonTestCase(TestCase):
     def test_club_pays_part_of_the_entry_fee(self):
         cases = [
             # born, inactive, 2026, 2027
-            (10, False, 0, 0), (7, False, 0, 50), (75, False, 50, 50), (75, True, 50, 100),
+            (10, False, 0, 0), (20, False, 0, 100), (7, False, 0, 50), (75, False, 50, 50), (75, True, 50, 100),
         ]
         for born_year, inactive, *expected in cases:
             account = Account(born_year=born_year, is_inactive_member=inactive, registration_number='TZL0001')
@@ -278,15 +286,17 @@ class MembershipEmailsTestCase(TestCase):
         make_account('7502', 75, is_inactive_member=True)
         self._run('2027-01-04')
         body = {message.to[0]: message.body for message in mail.outbox}
-        for text in ('ročníky 2009–2019', 'ročník 2020 a mladší', '15.02.2027', '28.02.2027', 'Částka (bez rodinných slev): 5500', '20270801', '2750'):
+        for text in ('ročníky 2009–2019', 'ročník 2020 a mladší', '15.02.2027', '28.02.2027', 'Částka: 5500', '20270801', '2750'):
             self.assertIn(text, body['0801@example.com'])
         self.assertIn('Částka: 3000', body['7501@example.com'])
         self.assertIn('Částka: 1500', body['7502@example.com'])
         self.assertIn('Částka: 500 Kč', body['2001@example.com'])
-        for text in ('nadvakrát', 'platí sleva'):
-            self.assertIn(text, body['0801@example.com'])
-            self.assertNotIn(text, body['2001@example.com'])
+        self.assertIn('nadvakrát', body['0801@example.com'])
+        self.assertNotIn('nadvakrát', body['2001@example.com'])
+        self.assertIn('platí celé samy', body['2001@example.com'])
+        self.assertNotIn('platí celé samy', body['0801@example.com'])
         for text in body.values():
+            self.assertNotIn('slev', text)
             self.assertNotIn('2026', text)
 
 
@@ -320,7 +330,7 @@ class SeasonViewsTestCase(TestCase):
         self._login('edit_payment_period')
         response = self.client.post(self.urls[2], {
             'year': 2027, 'youth_max_age': 18, 'full_fee_from_age': 8, 'youth_fee': 5500, 'adult_fee': 3000,
-            'sibling_discount': 200, 'extra_section_fee_youth': 0, 'extra_section_fee_ob_mtbo': 0,
+            'extra_section_fee_youth': 0, 'extra_section_fee_ob_mtbo': 0,
             'extra_section_fee_other': 0, 'payment_deadline': '2027-02-15', 'emails_from': '2026-12-22',
         })
         self.assertEqual(list(response.context['form'].errors), ['emails_from'])
