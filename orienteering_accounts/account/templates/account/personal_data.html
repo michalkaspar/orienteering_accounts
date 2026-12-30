@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% load i18n forms %}
+
+{% block title %}{% trans "Osobní údaje" %}{% endblock %}
+
+{% block main_content %}
+    <div class="page-header">
+        <h1>{% trans "Osobní údaje" %}: {{ account.full_name }}</h1>
+    </div>
+    <p>{% trans "Údaje jsou z ORISu a změny se ukládají rovnou tam. Vedoucí klubových akcí tak mají vždy ty aktuální." %}</p>
+
+    {% if form %}
+    <form method="post" class="edit-form" novalidate>{% csrf_token %}
+        {{ form.non_field_errors }}
+        {% if not is_admin %}
+            <p class="notice">{% trans "E-mail" %}: <strong>{{ member.email|default:"-" }}</strong><br>{% trans "Jméno a e-mail ti změní správce, na e-mail totiž chodí odkaz pro nové heslo." %}</p>
+        {% endif %}
+        {% for row in form.rows %}
+            {% if row %}<div class="field-row">{% for field in row %}{% form_field field %}{% endfor %}</div>{% endif %}
+        {% endfor %}
+        <p class="text-muted">{% trans "Datum narození, pohlaví a národnost odtud změnit nejdou." %}</p>
+        <a href="{{ back_url }}" class="btn btn-secondary">{% trans "Zpět" %}</a>
+        <button type="submit" class="btn btn-success">{% trans "Uložit do ORISu" %}</button>
+    </form>
+    {% else %}
+        <p class="notice" role="alert">{% if available %}{% trans "V ORISu tě mezi členy klubu nevidíme, ozvi se správci." %}{% else %}<strong>{% trans "ORIS teď neodpovídá." %}</strong> {% trans "Zkus to za chvíli." %}{% endif %}</p>
+        <a href="{{ back_url }}" class="btn btn-secondary">{% trans "Zpět" %}</a>
+    {% endif %}
+{% endblock %}

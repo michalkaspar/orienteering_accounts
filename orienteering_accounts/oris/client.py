@@ -125,6 +125,9 @@ class ORISClient:
 
         response_data = response.json()
 
+        if response_data.get('Status', 'OK') != 'OK':
+            logger.warning(f'ORIS API {endpoint}: {response_data["Status"]}')
+
         return response_data['Data']
 
     @classmethod
@@ -359,6 +362,37 @@ class ORISClient:
     @classmethod
     def get_club_member(cls, user_id: int, club_key: typing.Optional[str] = None) -> typing.Optional[ClubMember]:
         return cls.get_club_members(club_key=club_key).get(int(user_id))
+
+    # Our name of a detail of a person and its name in the ORIS API
+    PERSON_REQUIRED = {
+        'first_name': 'firstname', 'last_name': 'lastname', 'email': 'email', 'street': 'street', 'city': 'city',
+        'zip_code': 'zip', 'country': 'country',
+    }
+    PERSON_OPTIONAL = {
+        'phone': 'phone', 'address_gps_lon': 'gpslon', 'address_gps_lat': 'gpslat', 'iof_id': 'iofid',
+        'si': 'si', 'si_sport': 'sisport', 'si_type': 'sitype',
+        'si2': 'si2', 'si_sport2': 'sisport2', 'si_type2': 'sitype2',
+        'si3': 'si3', 'si_sport3': 'sisport3', 'si_type3': 'sitype3',
+    }
+
+    @classmethod
+    def edit_person(cls, member: ClubMember, changes: dict):
+        """
+        Changes the details of a person. The documentation does not say what ORIS does with the parameters left out,
+        so everything that is filled in goes there and only the empty details that stay empty do not.
+        """
+        values = {**member.dict(), **changes}
+        params = {'userid': member.user_id}
+        params.update({param: values[name] for name, param in cls.PERSON_REQUIRED.items()})
+        params.update({
+            param: values[name] for name, param in cls.PERSON_OPTIONAL.items() if values[name] or name in changes
+        })
+
+        try:
+            return cls.make_club_request('editPerson', params=params, timeout=30)
+        finally:
+            # Even a request without an answer may have changed something
+            cls.invalidate_club_members_cache()
 
     @classmethod
     def get_ranking(cls, gender: Gender, date_: typing.Optional[date], sport: int = oris_choices.SPORT_OB,

@@ -11,6 +11,9 @@
             {% endif %}
         </div>
         <div class="page-header__actions">
+            {% if can_edit_personal_data %}
+                <a class="btn btn-secondary" href="{% url "accounts:personal_data" object.pk %}">{% trans "Osobní údaje" %}</a>
+            {% endif %}
             {% ifperm edit_account %}
                 <a class="btn btn-secondary" href="{% url "accounts:edit" object.pk %}">{% trans "Upravit" %}</a>
                 <a class="btn btn-secondary" href="{% url "accounts:password_change" object.pk %}">{% trans "Změna hesla" %}</a>

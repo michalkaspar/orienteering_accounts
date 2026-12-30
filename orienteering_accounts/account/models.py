@@ -973,6 +973,15 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
             self.removed_from_google_workspace = True
             self.save(update_fields=["removed_from_google_workspace"])
 
+    def update_google_workspace_emails(self, emails_before: typing.List[str]):
+        """Replaces the old addresses of the member in the group by the current ones."""
+        emails = [self.email, self.email2]
+        if emails == emails_before:
+            return
+        self.remove_from_google_workspace_group(emails=[email for email in emails_before if email not in emails])
+        if self.is_active and not self.removed_from_google_workspace:
+            self.add_to_google_workspace_group()
+
     @classmethod
     def process_bank_transaction(
         cls,

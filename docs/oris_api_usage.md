@@ -51,7 +51,8 @@ numbers.
 ## Authorization
 
 Only the club key (`PROJECT_CLUB_KEY`) is used, for `getClubUserList`,
-`setClubEntryRights` and `getEventEntries` (club notes). It is sent in the body
+`setClubEntryRights`, `getEventEntries` (club notes) and `editPerson` (personal
+details changed by the members). It is sent in the body
 of a POST over HTTPS, never in the URL. `PROJECT_ORIS_API_USERNAME` and
 `PROJECT_ORIS_API_PASSWORD` are no longer read and can be removed from the
 server configuration.

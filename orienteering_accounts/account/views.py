@@ -3,6 +3,7 @@ import logging
 from datetime import date
 from decimal import Decimal
 
+import requests
 import xlsxwriter
 import jwt
 
@@ -13,6 +14,7 @@ from django.contrib.messages.views import SuccessMessageMixin
 from django.contrib.auth.forms import PasswordChangeForm, SetPasswordForm
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import PermissionDenied
 from django.core.files.base import ContentFile
 from django.db import transaction
 from django.db.models import Sum
@@ -35,6 +37,7 @@ from orienteering_accounts.account import perms
 from orienteering_accounts.account.forms import RoleForm
 from orienteering_accounts.account.oidc import revoke_oauth_tokens
 from orienteering_accounts.account.membership_check import get_membership_check
+from orienteering_accounts.account.personal_data import PersonalDataForm, load_member, save_to_oris
 from orienteering_accounts.account.models import Role, password_link_valid_for
 
 
@@ -46,8 +49,12 @@ from orienteering_accounts.account.tokens import build_password_link, password_l
 from orienteering_accounts.core.mixins import PermissionsRequiredMixin, has_any_permission
 from orienteering_accounts.core.models import ChangeLog
 from orienteering_accounts.entry.models import EntryCost
+from orienteering_accounts.oris.client import ORISRateLimitExceeded
 
 logger = logging.getLogger(__name__)
+
+# ValueError and KeyError: an answer that is not a JSON or has no data
+ORIS_ERRORS = (requests.RequestException, ORISRateLimitExceeded, ValueError, KeyError)
 
 
 class PaymentPeriodListView(LoginRequiredMixin, PermissionsRequiredMixin, ListView):
@@ -217,6 +224,10 @@ class AccountDetailView(LoginRequiredMixin, PermissionsRequiredMixin, DetailView
     template_name = 'account/detail.html'
     permissions_required = perms.account_view_perms
 
+    def get_context_data(self, **kwargs):
+        can_edit = self.object == self.request.user or has_any_permission(self.request.user, perms.account_edit_perms)
+        return super().get_context_data(can_edit_personal_data=can_edit, **kwargs)
+
 
 class AccountEditView(LoginRequiredMixin, PermissionsRequiredMixin, UpdateView):
     queryset = Account.all_objects.all()
@@ -229,17 +240,84 @@ class AccountEditView(LoginRequiredMixin, PermissionsRequiredMixin, UpdateView):
 
     def form_valid(self, form: AccountEditForm):
         response = super().form_valid(form)
-        emails = [self.object.email, self.object.email2]
-        emails_before = [form.email_before, form.email2_before]
-        if emails != emails_before:
-            self.object.remove_from_google_workspace_group(
-                emails=[email for email in emails_before if email not in emails]
-            )
-            if self.object.is_active and not self.object.removed_from_google_workspace:
-                self.object.add_to_google_workspace_group()
+        self.object.update_google_workspace_emails([form.email_before, form.email2_before])
         if 'is_active' in form.changed_data and not self.object.is_active:
             self.object.remove_from_google_workspace_group()
         return response
+
+
+class PersonalDataView(LoginRequiredMixin, FormView):
+    """The members change their own details, the administrators those of everybody."""
+    template_name = 'account/personal_data.html'
+    form_class = PersonalDataForm
+
+    def dispatch(self, request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return self.handle_no_permission()
+        self.is_admin = has_any_permission(request.user, perms.account_edit_perms)
+        if not self.is_admin and request.user.pk != kwargs['pk']:
+            raise PermissionDenied
+        self.account = get_object_or_404(Account.all_objects, pk=kwargs['pk'])
+        self.member, self.available = None, True
+        try:
+            self.member = load_member(self.account)
+        except ORIS_ERRORS as error:
+            self.log_oris_error(error)
+            self.available = False
+        response = super().dispatch(request, *args, **kwargs)
+        response['Cache-Control'] = 'no-store'
+        return response
+
+    @staticmethod
+    def log_oris_error(error):
+        # Only the type, the text or the traceback could contain the club key and the personal details
+        logger.error('ORIS failed with the personal details of a member: %s', type(error).__name__)
+
+    def post(self, request, *args, **kwargs):
+        if not self.member:
+            messages.error(request, _('Změny se neuložily.'))
+            return self.render_to_response(self.get_context_data())
+        return super().post(request, *args, **kwargs)
+
+    def get_form(self, form_class=None):
+        return super().get_form(form_class) if self.member else None
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs.pop('initial')
+        kwargs.update(member=self.member, is_admin=self.is_admin)
+        return kwargs
+
+    def form_valid(self, form):
+        if not form.changes:
+            messages.info(self.request, _('Nic se nezměnilo.'))
+            return HttpResponseRedirect(self.get_success_url())
+
+        try:
+            refused = save_to_oris(self.account, self.member, form.changes)
+        except ORIS_ERRORS as error:
+            self.log_oris_error(error)
+            form.add_error(None, _('ORIS změnu nepotvrdil. Otevři stránku za chvíli znovu a zkontroluj, co v ORISu je.'))
+            return self.form_invalid(form)
+
+        ChangeLog.objects.create(
+            owner=self.request.user, instance_type=ContentType.objects.get_for_model(Account), instance_id=self.account.pk)
+        if refused:
+            labels = ', '.join(str(form.fields[name].label) for name in refused)
+            messages.error(self.request, _('ORIS neuložil: %s. Níže vidíš, co je v ORISu teď.') % labels)
+            return HttpResponseRedirect(reverse('accounts:personal_data', args=[self.account.pk]))
+        messages.success(self.request, _('Údaje jsou uložené v ORISu.'))
+        return HttpResponseRedirect(self.get_success_url())
+
+    def get_success_url(self):
+        if has_any_permission(self.request.user, perms.account_view_perms):
+            return reverse('accounts:detail', args=[self.account.pk])
+        return reverse('accounts:transactions', args=[self.request.user.key])
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(
+            account=self.account, member=self.member, available=self.available, is_admin=self.is_admin,
+            back_url=self.get_success_url(), **kwargs)
 
 
 class AccountPasswordSetView(LoginRequiredMixin, PermissionsRequiredMixin, PasswordChangeView):
