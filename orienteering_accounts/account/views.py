@@ -6,6 +6,7 @@ import jwt
 
 from django import forms
 from django.conf import settings
+from django.contrib.messages.views import SuccessMessageMixin
 from django.contrib.auth.forms import PasswordChangeForm, SetPasswordForm
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.contenttypes.models import ContentType
@@ -13,7 +14,7 @@ from django.core.files.base import ContentFile
 from django.db import transaction
 from django.http import HttpResponseRedirect, HttpResponse, Http404
 from django.shortcuts import get_object_or_404
-from django.urls import reverse
+from django.urls import reverse, reverse_lazy
 from django.utils.decorators import method_decorator
 from django.views.generic.edit import FormView
 from django.views import View
@@ -28,14 +29,17 @@ from orienteering_accounts.account.forms import TransactionAddForm, AccountEditF
 from orienteering_accounts.account.models import Transaction, Account, PaymentPeriod, BankTransaction, MembershipSeason
 from orienteering_accounts.account import perms
 from orienteering_accounts.account.forms import RoleForm
+from orienteering_accounts.account.oidc import revoke_oauth_tokens
 from orienteering_accounts.account.membership_check import get_membership_check
-from orienteering_accounts.account.models import Role
+from orienteering_accounts.account.models import Role, password_link_valid_for
 
 
-from django.contrib.auth.views import LoginView, PasswordChangeView
+from django.contrib.auth.views import LoginView, PasswordChangeView, PasswordResetView, PasswordResetDoneView, \
+    PasswordResetConfirmView
 
-from orienteering_accounts.account.forms import LoginForm
-from orienteering_accounts.core.mixins import PermissionsRequiredMixin
+from orienteering_accounts.account.forms import LoginForm, PasswordLinkRequestForm
+from orienteering_accounts.account.tokens import password_link_token_generator
+from orienteering_accounts.core.mixins import PermissionsRequiredMixin, has_any_permission
 from orienteering_accounts.core.models import ChangeLog
 
 logger = logging.getLogger(__name__)
@@ -108,6 +112,42 @@ class MembershipSeasonPreviewView(LoginRequiredMixin, PermissionsRequiredMixin, 
 class AccountLoginView(LoginView):
     form_class = LoginForm
     redirect_authenticated_user = True
+
+    def get_success_url(self) -> str:
+        if self.get_redirect_url():
+            return super().get_success_url()
+        user = self.request.user
+        if not has_any_permission(user, perms.account_view_perms):
+            return reverse('accounts:transactions', args=[user.key])
+        return super().get_success_url()
+
+
+class PasswordLinkRequestView(PasswordResetView):
+    form_class = PasswordLinkRequestForm
+    token_generator = password_link_token_generator
+    template_name = 'registration/password_link_request.html'
+    success_url = reverse_lazy('password_reset_done')
+
+
+class PasswordLinkSentView(PasswordResetDoneView):
+    template_name = 'registration/password_link_sent.html'
+
+    def get_context_data(self, **kwargs):
+        context_data = super().get_context_data(**kwargs)
+        context_data.update(valid_for=password_link_valid_for())
+        return context_data
+
+
+class PasswordLinkConfirmView(SuccessMessageMixin, PasswordResetConfirmView):
+    template_name = 'registration/password_link_confirm.html'
+    success_url = reverse_lazy('login')
+    success_message = _('Heslo je nastavené. Teď se můžeš přihlásit.')
+    token_generator = password_link_token_generator
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        revoke_oauth_tokens(form.user)
+        return response
 
 
 class AccountListView(LoginRequiredMixin, PermissionsRequiredMixin, FilterView):
@@ -197,7 +237,7 @@ class AccountEditView(LoginRequiredMixin, PermissionsRequiredMixin, UpdateView):
         return response
 
 
-class AccountPasswordSetView(LoginRequiredMixin, PasswordChangeView):
+class AccountPasswordSetView(LoginRequiredMixin, PermissionsRequiredMixin, PasswordChangeView):
     template_name = 'account/password_change.html'
     permissions_required = perms.account_edit_perms
     form_class = SetPasswordForm
@@ -209,6 +249,11 @@ class AccountPasswordSetView(LoginRequiredMixin, PasswordChangeView):
         kwargs = super().get_form_kwargs()
         kwargs.update(user=Account.objects.get(pk=self.kwargs['pk']))
         return kwargs
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        revoke_oauth_tokens(form.user)
+        return response
 
     def get_context_data(self, **kwargs):
         context_data = super().get_context_data(**kwargs)

@@ -11,6 +11,7 @@ from decimal import Decimal
 
 import redis
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
 from django.db import models, transaction as db_transaction
@@ -33,6 +34,18 @@ from orienteering_accounts.rb.models import Transaction as BankTransactionSchema
 
 logger = logging.getLogger(__name__)
 
+
+def password_link_valid_for() -> str:
+    """How long a password link works, from PASSWORD_RESET_TIMEOUT, e.g. '3 dny'."""
+    days = settings.PASSWORD_RESET_TIMEOUT // (60 * 60 * 24)
+    if days == 1:
+        unit = 'den'
+    elif 2 <= days <= 4:
+        unit = 'dny'
+    else:
+        unit = 'dnů'
+    return f'{days} {unit}'
+
 # Prefix (kind of the payment) + four digits of the registration number, nothing around
 VARIABLE_SYMBOL_PATTERN = re.compile(r"(\d{4})(\d{4})", re.ASCII)
 
@@ -44,7 +57,11 @@ class LazyPermission(object):
         if not hasattr(account, "_cached_perms") and not account.is_superuser:
             account._cached_perms = {
                 x: True
-                for x in account.role.permissions.all().values_list("code", flat=True)
+                for x in (
+                    account.role.permissions.all().values_list("code", flat=True)
+                    if account.role
+                    else []
+                )
             }
 
         if account.is_superuser:
@@ -432,6 +449,14 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
     @property
     def full_name_inv(self):
         return f"{self.last_name} {self.first_name}"
+
+    @property
+    def oidc_email(self) -> str:
+        if not settings.OIDC_EMAIL_DOMAIN:
+            raise ImproperlyConfigured(
+                "PROJECT_OIDC_EMAIL_DOMAIN must be set to build the e-mail address sent to OpenID Connect clients."
+            )
+        return f"{self.registration_number}@{settings.OIDC_EMAIL_DOMAIN}".lower()
 
     @property
     def balance(self) -> Decimal:
@@ -882,6 +907,17 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
             )
         except Exception:
             logger.exception(f"Failed to send partial membership payment email for {self.registration_number}")
+
+    def send_password_link_email(self, url: str) -> None:
+        context = {"account": self, "url": url, "valid_for": password_link_valid_for()}
+
+        html_content = render_to_string("emails/password_link.html", context)
+
+        email_utils.send_email(
+            recipient_list=self.email_recipients,
+            subject=f"Nastavení hesla do IS - {self.full_name} {self.registration_number}",
+            html_content=html_content,
+        )
 
     def get_absolute_url(self):
         return reverse("accounts:detail", args=[self.pk])

@@ -1,6 +1,10 @@
 from django.contrib.auth.mixins import AccessMixin
 
 
+def has_any_permission(user, permissions) -> bool:
+    return any(perm(user) for perm in permissions)
+
+
 class PermissionsRequiredMixin(AccessMixin):
     """Verify that the current user has all specified permissions."""
     permissions_required = []
@@ -20,7 +24,7 @@ class PermissionsRequiredMixin(AccessMixin):
         perms = self.get_permissions_required()
 
         if perms:
-            return any(perm(self.request.user) for perm in perms)
+            return has_any_permission(self.request.user, perms)
 
         return False
 

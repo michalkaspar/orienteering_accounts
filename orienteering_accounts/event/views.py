@@ -5,6 +5,7 @@ from decimal import Decimal
 import requests
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.exceptions import PermissionDenied
 from django.db.models import QuerySet
 from django.utils import timezone
 from django.views import View
@@ -19,12 +20,13 @@ from orienteering_accounts.event.filters import EventFilter
 from orienteering_accounts.event.forms import EventForm, EventEntryBillFormSet
 from orienteering_accounts.event.models import Event
 from orienteering_accounts.account import perms
+from orienteering_accounts.core.mixins import PermissionsRequiredMixin, has_any_permission
 from orienteering_accounts.oris.client import ORISClient
 
 from django.utils.translation import ugettext_lazy as _
 
 
-class EventList(LoginRequiredMixin, FilterView):
+class EventList(LoginRequiredMixin, PermissionsRequiredMixin, FilterView):
     permissions_required = perms.event_view_perms
     template_name = 'event/list.html'
     filterset_class = EventFilter
@@ -35,7 +37,7 @@ class EventList(LoginRequiredMixin, FilterView):
         ).order_by('-date')
 
 
-class EventDetail(LoginRequiredMixin, View):
+class EventDetail(LoginRequiredMixin, PermissionsRequiredMixin, View):
     permissions_required = perms.event_view_perms
 
     def get(self, request, pk):
@@ -47,6 +49,8 @@ class EventDetail(LoginRequiredMixin, View):
         })
 
     def post(self, request, pk):
+        if not has_any_permission(request.user, perms.event_edit_perms):
+            raise PermissionDenied
         event = get_object_or_404(Event, pk=pk)
         form = EventForm(request.POST, instance=event)
         if not form.is_valid():
@@ -68,7 +72,7 @@ class EventDetail(LoginRequiredMixin, View):
         return HttpResponseRedirect(reverse('events:list'))
 
 
-class EventEntries(LoginRequiredMixin, View):
+class EventEntries(LoginRequiredMixin, PermissionsRequiredMixin, View):
     permissions_required = perms.event_view_perms
 
     def get(self, request, pk):
@@ -79,12 +83,20 @@ class EventEntries(LoginRequiredMixin, View):
         })
 
 
+def get_event_for_leader_key(pk, key):
+    event = get_object_or_404(Event, pk=pk)
+    if event.leader_id is None:
+        raise Http404()
+    # The key is not unique, so match it against the event's leader instead of looking the key up alone.
+    if not Account.objects.filter(pk=event.leader_id, leader_key=key).exists():
+        raise Http404()
+    return event
+
+
 class EventEntriesPreview(View):
-    permissions_required = perms.event_view_perms
 
     def get(self, request, pk, key):
-        get_object_or_404(Account, leader_key=key)
-        event = get_object_or_404(Event, pk=pk)
+        event = get_event_for_leader_key(pk, key)
 
         return render(request, 'event/event_entries_preview.html', {
             'event': event,
@@ -95,8 +107,7 @@ class EventEntriesPreview(View):
 class EventBills(View):
 
     def get(self, request, pk, key):
-        get_object_or_404(Account, leader_key=key)
-        event = get_object_or_404(Event, pk=pk)
+        event = get_event_for_leader_key(pk, key)
 
         without_results = 'without_results' in request.GET
         if not without_results and event.is_waiting_for_results:
@@ -123,7 +134,7 @@ class EventBills(View):
         })
 
     def post(self, request, pk, key):
-        event = get_object_or_404(Event, pk=pk)
+        event = get_event_for_leader_key(pk, key)
 
         formset = EventEntryBillFormSet(request.POST, queryset=event.entries.all())
 
@@ -145,10 +156,7 @@ class EventBills(View):
 class EventBillsSuccess(View):
 
     def get(self, request, pk, key):
-        leader = get_object_or_404(Account, leader_key=key)
-        event = get_object_or_404(Event, pk=pk)
-        if event.leader.pk != leader.pk:
-            raise Http404()
+        event = get_event_for_leader_key(pk, key)
 
         if not event.bills_solved:
             raise Http404()

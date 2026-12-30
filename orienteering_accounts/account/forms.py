@@ -1,15 +1,23 @@
+import logging
 from decimal import Decimal
 
 from django import forms
+from django.conf import settings
+from django.core.cache import cache
 from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm, SetPasswordForm
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
 from django.forms import ModelForm
+from django.urls import reverse
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 from django.utils.translation import ugettext_lazy as _
 
 from orienteering_accounts.account.models import Transaction, Role, Permission, Account, PaymentPeriod, MembershipSeason, \
     BankTransaction
+
+logger = logging.getLogger(__name__)
 
 
 class LoginForm(AuthenticationForm):
@@ -23,6 +31,78 @@ class LoginForm(AuthenticationForm):
             'class': 'form-control',
             'placeholder': _('Heslo')
         })
+
+
+def _give_back(keys):
+    for key in keys:
+        try:
+            cache.decr(key)
+        except ValueError:
+            # The counter expired meanwhile, nothing to give back.
+            pass
+        except Exception:
+            # The cache is down. The counter expires on its own, the response must not change.
+            logger.exception('Giving back the password link counter %s failed.', key)
+
+
+class PasswordLinkRequestForm(forms.Form):
+    registration_number = forms.CharField(
+        label=_('Registrační číslo'),
+        widget=forms.TextInput(attrs={'class': 'form-control', 'autofocus': True}),
+    )
+
+    def clean_registration_number(self):
+        return self.cleaned_data['registration_number'].strip().upper()
+
+    def save(self, request, token_generator, **kwargs):
+        registration_number = self.cleaned_data['registration_number']
+        account = Account.objects.filter(registration_number=registration_number).first()
+        if account is None or not account.email:
+            return
+
+        # cache.add sets the TTL once, incr keeps it, so every counter expires.
+        # Only links that are sent count: a refused request gives back what it took.
+        counters = [
+            (f'password-link:{registration_number}', 60 * 60, settings.PASSWORD_LINK_MAX_PER_HOUR),
+            (f'password-link-day:{registration_number}', 60 * 60 * 24, settings.PASSWORD_LINK_MAX_PER_DAY),
+            ('password-link-global', 60 * 60, settings.PASSWORD_LINK_GLOBAL_MAX_PER_HOUR),
+        ]
+        taken = []
+        try:
+            for key, timeout, maximum in counters:
+                cache.add(key, 0, timeout)
+                taken.append(key)
+                try:
+                    count = cache.incr(key)
+                except ValueError:
+                    # The counter expired between add and incr, so it starts again.
+                    cache.add(key, 0, timeout)
+                    count = cache.incr(key)
+                if count > maximum:
+                    _give_back(taken)
+                    return
+        except Exception:
+            # The cache is down: send nothing rather than send without limits. Same response as for
+            # an unknown number, so the failure does not reveal that the number exists.
+            logger.exception('Counting the password link request for %s failed.', registration_number)
+            _give_back(taken)
+            return
+
+        path = reverse('password_reset_confirm', kwargs={
+            'uidb64': urlsafe_base64_encode(force_bytes(account.pk)),
+            'token': token_generator.make_token(account),
+        })
+        if settings.PROJECT_DOMAIN:
+            url = f'https://{settings.PROJECT_DOMAIN}{path}'
+        else:
+            url = request.build_absolute_uri(path)
+        try:
+            account.send_password_link_email(url)
+        except Exception:
+            # A failed send does not count against the limits.
+            _give_back(taken)
+            # Same response as for an unknown number, so a failure does not reveal that the number exists.
+            logger.exception('Sending the password link e-mail to %s failed.', registration_number)
 
 
 class PaymentPeriodForm(forms.ModelForm):

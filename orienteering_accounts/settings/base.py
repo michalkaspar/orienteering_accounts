@@ -76,7 +76,8 @@ INSTALLED_APPS = [
     'orienteering_accounts.sprint_relays',
     'anymail',
     "crispy_forms",
-    "crispy_bootstrap5"
+    "crispy_bootstrap5",
+    'oauth2_provider',
 ]
 
 CRISPY_ALLOWED_TEMPLATE_PACKS = "bootstrap5"
@@ -300,12 +301,28 @@ X_FRAME_OPTIONS = 'DENY'
 
 API_SECRET = config('PROJECT_API_SECRET', '')
 
+OIDC_EMAIL_DOMAIN = config('PROJECT_OIDC_EMAIL_DOMAIN', default='')
+
+OAUTH2_PROVIDER = {
+    'OIDC_ENABLED': True,
+    'OIDC_RSA_PRIVATE_KEY': config('PROJECT_OIDC_RSA_PRIVATE_KEY', default='').replace('\\n', '\n'),
+    'OIDC_ISS_ENDPOINT': config('PROJECT_OIDC_ISS_ENDPOINT', default=''),
+    'OAUTH2_VALIDATOR_CLASS': 'orienteering_accounts.account.oidc.AccountOAuth2Validator',
+    'SCOPES': {'openid': 'OpenID Connect', 'profile': 'Profil', 'email': 'E-mail'},
+    'PKCE_REQUIRED': False,
+    'ALLOWED_REDIRECT_URI_SCHEMES': ['https'],
+    'REFRESH_TOKEN_EXPIRE_SECONDS': 60 * 60 * 24 * 30,
+}
+
 EVENT_PAYMENT_EMAILS_SEND_TO = config('PROJECT_EVENT_PAYMENT_EMAILS_SEND_TO', default='', cast=Csv())
 ACCOUNT_CREATED_EMAILS_SEND_TO = config('PROJECT_ACCOUNT_CREATED_EMAILS_SEND_TO', default='', cast=Csv())
 MEMBERSHIP_CHECK_SEND_TO = (
     config('PROJECT_MEMBERSHIP_CHECK_SEND_TO', default='', cast=Csv()) or ACCOUNT_CREATED_EMAILS_SEND_TO
 )
 EMAIL_SKIP_REGISTRATION_NUMBERS = config('PROJECT_EMAIL_SKIP_REGISTRATION_NUMBERS', default='', cast=Csv())
+PASSWORD_LINK_MAX_PER_HOUR = config('PROJECT_PASSWORD_LINK_MAX_PER_HOUR', default=3, cast=int)
+PASSWORD_LINK_MAX_PER_DAY = config('PROJECT_PASSWORD_LINK_MAX_PER_DAY', default=6, cast=int)
+PASSWORD_LINK_GLOBAL_MAX_PER_HOUR = config('PROJECT_PASSWORD_LINK_GLOBAL_MAX_PER_HOUR', default=100, cast=int)
 
 CLUB_BANK_ACCOUNT_NUMBER = config('PROJECT_CLUB_BANK_ACCOUNT_NUMBER', '')
 CLUB_BANK_CODE = config('PROJECT_CLUB_BANK_CODE', '')

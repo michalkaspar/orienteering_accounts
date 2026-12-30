@@ -15,17 +15,26 @@ Including another URLconf
 """
 from django.conf import settings
 from django.conf.urls.static import static
-from django.contrib import admin
 from django.contrib.auth.views import LogoutView
 from django.urls import path, include
+from oauth2_provider import urls as oauth2_urls
 
-from orienteering_accounts.account.views import AccountLoginView
+from orienteering_accounts.account.views import AccountLoginView, PasswordLinkRequestView, PasswordLinkSentView, \
+    PasswordLinkConfirmView
 from orienteering_accounts.core.views import SettingsEdit, PrivacyPolicyView, TermsOfServiceView, ChangelogView
 
+# Only what the WordPress login needs: no token revocation, introspection or RP-initiated logout.
+OIDC_URL_NAMES = ['authorize', 'token', 'user-info', 'jwks-info', 'oidc-connect-discovery-info']
+oidc_urlpatterns = [
+    pattern for pattern in oauth2_urls.base_urlpatterns + oauth2_urls.oidc_urlpatterns
+    if pattern.name in OIDC_URL_NAMES
+]
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
     path('login/', AccountLoginView.as_view(), name='login'),
+    path('password/', PasswordLinkRequestView.as_view(), name='password_reset'),
+    path('password/sent/', PasswordLinkSentView.as_view(), name='password_reset_done'),
+    path('password/<uidb64>/<token>/', PasswordLinkConfirmView.as_view(), name='password_reset_confirm'),
     path('logout/', LogoutView.as_view(next_page='login'), name='logout'),
     path('', include('orienteering_accounts.account.urls')),  # TODO temporary
     path('settings/', SettingsEdit.as_view(), name='settings_detail'),
@@ -33,6 +42,7 @@ urlpatterns = [
     path('terms-of-service/', TermsOfServiceView.as_view(), name='terms_of_service'),
     path('changelog/', ChangelogView.as_view(), name='changelog'),
     path('accounts/', include('orienteering_accounts.account.urls')),
+    path('o/', include((oidc_urlpatterns, 'oauth2_provider'), namespace='oauth2_provider')),
     path('events/', include('orienteering_accounts.event.urls')),
     path('sprint-relays/', include('orienteering_accounts.sprint_relays.urls'))
 ]

@@ -305,7 +305,7 @@ class Event(models.Model):
 
         context = {
             'event': self,
-            'bills_url': f'http://{settings.PROJECT_DOMAIN}{reverse("events:bills", args=[self.pk, self.leader.leader_key])}'
+            'bills_url': f'https://{settings.PROJECT_DOMAIN}{reverse("events:bills", args=[self.pk, self.leader.leader_key])}'
         }
 
         html_content = render_to_string('emails/event_debts.html', context)
@@ -340,7 +340,7 @@ class Event(models.Model):
 
         context = {
             'event': self,
-            'entries_url': f'http://{settings.PROJECT_DOMAIN}{reverse("events:entries_preview", args=[self.pk, self.leader.leader_key])}'
+            'entries_url': f'https://{settings.PROJECT_DOMAIN}{reverse("events:entries_preview", args=[self.pk, self.leader.leader_key])}'
         }
 
         html_content = render_to_string('emails/event_leader_assigned.html', context)
@@ -357,7 +357,7 @@ class Event(models.Model):
 
         context = {
             'event': self,
-            'entries_url': f'http://{settings.PROJECT_DOMAIN}{reverse("events:entries_preview", args=[self.pk, self.leader.leader_key])}'
+            'entries_url': f'https://{settings.PROJECT_DOMAIN}{reverse("events:entries_preview", args=[self.pk, self.leader.leader_key])}'
         }
 
         html_content = render_to_string('emails/event_entries.html', context)
