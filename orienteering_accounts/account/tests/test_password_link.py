@@ -235,6 +235,20 @@ class PasswordLinkTestCase(TestCase):
         self.request_link()
         self.assertEqual(len(mail.outbox), 1)
 
+    @override_settings(PASSWORD_RESET_TIMEOUT=5 * 24 * 60 * 60)
+    def test_validity_in_page_and_mail_follows_the_setting(self):
+        self.request_link()
+        self.assertIn('5 dnů', mail.outbox[0].alternatives[0][0])
+        self.assertNotIn('3 dny', mail.outbox[0].alternatives[0][0])
+        page = self.client.get(reverse('password_reset_done'))
+        self.assertContains(page, '5 dnů')
+        self.assertNotContains(page, '3 dny')
+
+    def test_validity_defaults_to_three_days(self):
+        self.request_link()
+        self.assertIn('3 dny', mail.outbox[0].alternatives[0][0])
+        self.assertContains(self.client.get(reverse('password_reset_done')), '3 dny')
+
     def test_link_issued_before_deactivation_is_rejected(self):
         self.request_link()
         link = self.link_from_mail()

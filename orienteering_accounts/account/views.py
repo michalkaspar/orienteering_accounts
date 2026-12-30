@@ -31,7 +31,7 @@ from orienteering_accounts.account import perms
 from orienteering_accounts.account.forms import RoleForm
 from orienteering_accounts.account.oidc import revoke_oauth_tokens
 from orienteering_accounts.account.membership_check import get_membership_check
-from orienteering_accounts.account.models import Role
+from orienteering_accounts.account.models import Role, password_link_valid_for
 
 
 from django.contrib.auth.views import LoginView, PasswordChangeView, PasswordResetView, PasswordResetDoneView, \
@@ -130,11 +130,16 @@ class PasswordLinkRequestView(PasswordResetView):
 class PasswordLinkSentView(PasswordResetDoneView):
     template_name = 'registration/password_link_sent.html'
 
+    def get_context_data(self, **kwargs):
+        context_data = super().get_context_data(**kwargs)
+        context_data.update(valid_for=password_link_valid_for())
+        return context_data
+
 
 class PasswordLinkConfirmView(SuccessMessageMixin, PasswordResetConfirmView):
     template_name = 'registration/password_link_confirm.html'
     success_url = reverse_lazy('login')
-    success_message = _('Heslo bylo nastaveno. Můžete se přihlásit.')
+    success_message = _('Heslo je nastavené. Teď se můžeš přihlásit.')
 
     def form_valid(self, form):
         response = super().form_valid(form)

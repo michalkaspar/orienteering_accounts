@@ -34,6 +34,18 @@ from orienteering_accounts.rb.models import Transaction as BankTransactionSchema
 
 logger = logging.getLogger(__name__)
 
+
+def password_link_valid_for() -> str:
+    """How long a password link works, from PASSWORD_RESET_TIMEOUT, e.g. '3 dny'."""
+    days = settings.PASSWORD_RESET_TIMEOUT // (60 * 60 * 24)
+    if days == 1:
+        unit = 'den'
+    elif 2 <= days <= 4:
+        unit = 'dny'
+    else:
+        unit = 'dnů'
+    return f'{days} {unit}'
+
 # Prefix (kind of the payment) + four digits of the registration number, nothing around
 VARIABLE_SYMBOL_PATTERN = re.compile(r"(\d{4})(\d{4})", re.ASCII)
 
@@ -897,7 +909,7 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
             logger.exception(f"Failed to send partial membership payment email for {self.registration_number}")
 
     def send_password_link_email(self, url: str) -> None:
-        context = {"account": self, "url": url}
+        context = {"account": self, "url": url, "valid_for": password_link_valid_for()}
 
         html_content = render_to_string("emails/password_link.html", context)
 
