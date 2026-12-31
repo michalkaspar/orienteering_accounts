@@ -103,6 +103,7 @@ class Settlement:
         self.event = event
         self.overrides = overrides or {}
         self.notes = notes or {}
+        self.oris_total_others = ZERO  # of the races that ORIS bills together with this one
         self.people = [
             self._get_person(entry)
             for entry in event.entries.select_related('account').order_by('account__last_name', 'account__first_name', 'pk')
@@ -284,7 +285,7 @@ class Settlement:
     @property
     def oris_total(self) -> Decimal:
         """Entry fees and services in the currency of the race, to compare with ORIS."""
-        return sum((person.entry.fee + person.entry.additional_services_cost_sum for person in self.people), ZERO)
+        return sum((person.entry.fee + person.entry.additional_services_cost_sum for person in self.people), self.oris_total_others)
 
     @property
     def oris_total_czk(self) -> Decimal:

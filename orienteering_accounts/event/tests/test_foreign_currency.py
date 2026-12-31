@@ -115,7 +115,7 @@ class ForeignCurrencyTestCase(BasePageTestCase):
         self.assertInHTML(f'<input type="hidden" name="note__{self.adult.pk}" value="Díky">', people)
 
     def test_difference_from_oris_is_in_both_currencies(self):
-        self.get_club_event_balance.return_value = SimpleNamespace(to_be_paid=Decimal(600), currency='EUR')
+        self.get_club_event_balance.return_value = SimpleNamespace(total=Decimal(600), currency='EUR')
         self.assertContains(self.client.get(self.url), 'V korunách je to 13\xa0365 Kč a 14\xa0580 Kč.')
 
     def test_email_to_the_leader(self):

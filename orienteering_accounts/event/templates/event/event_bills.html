@@ -13,7 +13,8 @@
     {% endif %}
     {% if event_balance %}
     <div class="alert alert-warning" role="alert">
-        {% blocktrans with local_sum=settlement.oris_total oris_sum=event_balance.to_be_paid currency=event_balance.currency %}Startovné a služby dají dohromady {{ local_sum }} {{ currency }}, ale ORIS po klubu chce {{ oris_sum }} {{ currency }}.{% endblocktrans %}
+        {% blocktrans with local_sum=settlement.oris_total oris_sum=event_balance.total currency=event_balance.currency %}Startovné a služby dají dohromady {{ local_sum }} {{ currency }}, ale ORIS po klubu chce {{ oris_sum }} {{ currency }}.{% endblocktrans %}
+        {% if settlement.oris_total_others %}{% trans "Počítají se všechny závody víkendu, ORIS je účtuje dohromady." %}{% endif %}
         {% if event.is_in_foreign_currency and event_balance_czk is not None and not event.is_exchange_rate_missing %}{% blocktrans with local_sum=settlement.oris_total_czk|floatformat:"0g" oris_sum=event_balance_czk|floatformat:"0g" %}V korunách je to {{ local_sum }} Kč a {{ oris_sum }} Kč.{% endblocktrans %}{% endif %}
     </div>
     {% endif %}

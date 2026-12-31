@@ -321,6 +321,17 @@ class PageTestCase(BasePageTestCase):
         summary = self.client.post(self.url + '?preview=1', self.data(self.BUS, **{name: '100'})).json()['costs']['costs-0']
         self.assertEqual(summary['club'], 350)
 
+    def test_warning_when_oris_wants_another_amount(self):
+        warning = 'ale ORIS po klubu chce'
+        for total, is_different in ((550, False), (600, True)):
+            # What is left to pay does not matter, it is zero after the organizer confirms the payment
+            self.get_club_event_balance.return_value = SimpleNamespace(total=Decimal(total), to_be_paid=Decimal(0), currency='CZK')
+            self.assertEqual(warning in self.client.get(self.url).content.decode(), is_different)
+
+        Event.objects.update(oris_id=50)
+        self.make_entry(event=self.make_event(oris_id=51, oris_multi_parent_id=50), fee=50)
+        self.assertNotContains(self.client.get(self.url), warning)
+
     def test_race_without_entries(self):
         self.event.entries.all().delete()
         self.assertContains(self.client.get(self.url + '?without_results=1'), 'Na závod není nikdo přihlášený')

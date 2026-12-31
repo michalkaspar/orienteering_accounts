@@ -84,6 +84,11 @@ def without_zeros(number: Decimal) -> str:
     return f'{number.normalize():f}'
 
 
+class EventPaymentForm(forms.Form):
+    bank_transaction = forms.IntegerField()
+    amount = forms.DecimalField(max_digits=9, decimal_places=2, min_value=Decimal('0.01'))
+
+
 class EventKindForm(forms.ModelForm):
 
     class Meta:

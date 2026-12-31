@@ -1,5 +1,6 @@
 from django.urls import path
 
+from orienteering_accounts.event.payment_views import EventPaymentAdd, EventPaymentRemove, EventPayments
 from orienteering_accounts.event.views import EventList, EventDetail, EventBills, EventBillsSuccess, EventEntries, EventEntriesPreview, \
     LeaderRules
 
@@ -7,6 +8,9 @@ app_name = 'events'
 
 urlpatterns = [
     path('', EventList.as_view(), name='list'),
+    path('payments/', EventPayments.as_view(), name='payments'),
+    path('payments/<int:pk>/remove/', EventPaymentRemove.as_view(), name='payment_remove'),
+    path('<int:pk>/payments/add/', EventPaymentAdd.as_view(), name='payment_add'),
     path('leader-rules/', LeaderRules.as_view(), name='leader_rules'),
     path('<int:pk>/', EventDetail.as_view(), name='detail'),
     path('<int:pk>/entries', EventEntries.as_view(), name='entries'),

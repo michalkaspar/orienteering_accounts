@@ -66,6 +66,8 @@ class Event(models.Model):
     oris_club_service_entry_count = models.PositiveIntegerField(default=0)
     oris_club_service_entry_last_modified_timestamp = models.PositiveIntegerField(null=True, blank=True)
     oris_parent_id = models.PositiveIntegerField(null=True, blank=True)
+    # Races of one weekend that ORIS bills together, every one of them then has the same balance
+    oris_multi_parent_id = models.PositiveIntegerField(null=True, blank=True)
     status = models.CharField(max_length=255, blank=True, default='')
     ob_postupy = models.CharField(max_length=255, blank=True, null=True)
     categories_data = models.JSONField(default=dict)
@@ -90,6 +92,12 @@ class Event(models.Model):
     bills_solved_at = models.DateTimeField(null=True, blank=True)
     entries_synced_at = models.DateTimeField(null=True, blank=True)
 
+    # Balance of the club from ORIS, in the currency of the race
+    balance_total = models.DecimalField(decimal_places=2, max_digits=9, null=True, blank=True)
+    balance_paid = models.DecimalField(decimal_places=2, max_digits=9, null=True, blank=True)
+    balance_vs = models.CharField(max_length=50, blank=True, default='')
+    balance_synced_at = models.DateTimeField(null=True, blank=True)
+
     class Meta:
         ordering = ("date",)
 
@@ -107,6 +115,15 @@ class Event(models.Model):
 
     def to_czk(self, amount: Decimal) -> Decimal:
         return (amount * self.exchange_rate).quantize(Decimal('1'))
+
+    @property
+    def billed_together_id(self) -> int:
+        return self.oris_multi_parent_id or self.oris_id
+
+    @property
+    def billed_together(self) -> models.QuerySet:
+        """This race and the others that ORIS bills with it."""
+        return Event.objects.filter(Q(oris_id=self.billed_together_id) | Q(oris_multi_parent_id=self.billed_together_id))
 
     @property
     def oris_url(self):
@@ -608,3 +625,21 @@ class SharedCost(BaseModel):
     @property
     def total_czk(self) -> int:
         return int(self.event.to_czk(self.total) if self.is_in_event_currency else self.total)
+
+
+class EventPayment(BaseModel):
+    """
+    Part of an outgoing bank transaction that paid a race. One transaction may pay several races and one race
+    may be paid by several transactions. Races billed together have the payments at the first one of them.
+    """
+
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name='payments')
+    bank_transaction = models.ForeignKey('account.BankTransaction', on_delete=models.CASCADE, related_name='event_payments')
+    amount = models.DecimalField(decimal_places=2, max_digits=9, verbose_name=_('Částka'))
+    is_manual = models.BooleanField(default=False)
+    # Kept, so that the automatic matching does not assign the same transaction again
+    is_removed = models.BooleanField(default=False)
+
+    class Meta:
+        unique_together = ('event', 'bank_transaction')
+        ordering = ('bank_transaction__date', 'pk')

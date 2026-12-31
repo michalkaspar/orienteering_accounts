@@ -31,6 +31,7 @@
                   {% endifperm %}
                   {% ifperm view_all_bank_transactions %}
                       <a class="dropdown-item" href="{% url "accounts:all_bank_transactions" %}">{% trans "Všechny bankovní transakce" %}</a>
+                      <a class="dropdown-item" href="{% url "events:payments" %}">{% trans "Platby pořadatelům" %}</a>
                   {% endifperm %}
               </div>
             </li>

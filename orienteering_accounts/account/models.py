@@ -1331,6 +1331,19 @@ class BankTransaction(BaseModel):
     )
 
     @property
+    def _details(self) -> dict:
+        return ((self.transaction_data or {}).get("entryDetails") or {}).get("transactionDetails") or {}
+
+    @property
+    def variable_symbol(self) -> str:
+        remittance = self._details.get("remittanceInformation") or {}
+        return (remittance.get("creditorReferenceInformation") or {}).get("variable") or ""
+
+    @property
+    def counterparty(self) -> dict:
+        return (self._details.get("relatedParties") or {}).get("counterParty") or {}
+
+    @property
     def is_assignable(self) -> bool:
         """Incoming payment that the import could not match to a member."""
         return self.account_id is None and self.amount > 0

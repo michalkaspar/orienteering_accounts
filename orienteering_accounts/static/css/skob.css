@@ -492,6 +492,14 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--skob-navy); }
 
 /* ---------- Settlement of a race ---------- */
 
+.payment-form { display: flex; gap: 0.5rem; }
+.payment-form .form-control { width: 7.5rem; }
+.pay { display: flex; flex-wrap: wrap; gap: 1rem 3rem; align-items: flex-start; }
+.pay__list { display: grid; grid-template-columns: auto 1fr; gap: 0.5rem 1.5rem; align-items: center; }
+.pay__list dt { font-weight: 400; }
+.pay__list dd { margin: 0; }
+.pay__qr { background: #fff; }
+
 .support { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
 .support__item { flex: 1 1 20rem; }
 .support__item--club { border-top: 3px solid var(--skob-yellow); }

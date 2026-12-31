@@ -1,0 +1,2 @@
+{% load i18n %}<dt>{{ label }}</dt>
+<dd>{% if value %}<strong>{{ value }}{% if unit %} {{ unit }}{% endif %}</strong> <button type="button" class="btn btn-secondary btn-sm ms-2" data-copy="{{ copy }}" aria-label="{% trans "Kopírovat" %}: {{ label }}">{% trans "Kopírovat" %}</button>{% else %}-{% endif %}</dd>
