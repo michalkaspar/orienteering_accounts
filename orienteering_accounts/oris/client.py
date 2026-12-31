@@ -297,7 +297,8 @@ class ORISClient:
         return additional_services
 
     @classmethod
-    def set_club_entry_rights(cls, user_id: int, club_member_id: int, can_entry_self: bool, club_key: typing.Optional[str] = None):
+    def set_club_entry_rights(cls, user_id: int, club_member_id: int, can_entry_self: bool, club_key: typing.Optional[str] = None) -> bool:
+        """Returns whether the member may enter others, which ORIS wants to be sent as well."""
         params = {
             'clubuser': club_member_id
         }
@@ -306,12 +307,12 @@ class ORISClient:
 
         params.update(self=int(can_entry_self), other=club_member.allow_entry_other)
 
-        response = cls.make_club_request('setClubEntryRights', params=params, club_key=club_key)
+        cls.make_club_request('setClubEntryRights', params=params, club_key=club_key)
 
         # AllowEntrySelf just changed, so the cached roster is stale.
         cls.invalidate_club_members_cache()
 
-        return response
+        return bool(club_member.allow_entry_other)
 
     @classmethod
     def get_club_event_balance(cls, event_id: int, club_id: int = settings.CLUB_ID) -> typing.Optional[EventBalance]:

@@ -7,7 +7,7 @@ from django.db import transaction
 from django.db.models.signals import post_save, post_delete, pre_save, pre_delete
 from django.dispatch import receiver
 
-from orienteering_accounts.account.models import Account, BankTransaction, Transaction
+from orienteering_accounts.account.models import Account, BankTransaction, EntryRightsChange, Transaction
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +69,7 @@ def check_balance(account, old_balance):
                 return
 
             try:
-                account.restore_entry_rights()
+                account.restore_entry_rights(EntryRightsChange.Reason.DEBT_PAID)
                 logger.info(
                     f'ORIS entry rights restored for {account.full_name} '
                     f'({account.registration_number}). Balance: {balance}'
@@ -99,7 +99,7 @@ def check_balance(account, old_balance):
         try:
             # Remove entry rights in ORIS
             if account.oris_club_member_id:
-                account.remove_entry_rights_in_oris()
+                account.remove_entry_rights_in_oris(EntryRightsChange.Reason.DEBT)
                 logger.info(
                     f'ORIS entry rights removed for {account.full_name} '
                     f'({account.registration_number}). Balance: {balance}'
@@ -137,7 +137,7 @@ def _restore_entry_rights_after_club_membership(account_id):
             )
             return
 
-        account.restore_entry_rights()
+        account.restore_entry_rights(EntryRightsChange.Reason.MEMBERSHIP_PAID)
         logger.info(
             f'ORIS entry rights restored for {account.full_name} '
             f'({account.registration_number}) after club membership payment.'

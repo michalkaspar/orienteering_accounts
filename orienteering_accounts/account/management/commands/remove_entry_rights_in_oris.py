@@ -4,7 +4,7 @@ from django.conf import settings
 from django.core.management import BaseCommand
 from django.template.loader import render_to_string
 
-from orienteering_accounts.account.models import Account
+from orienteering_accounts.account.models import Account, EntryRightsChange
 from orienteering_accounts.core.utils import emails as email_utils
 
 logger = logging.getLogger(__name__)
@@ -20,7 +20,7 @@ class Command(BaseCommand):
 
         for account in Account.get_accounts_to_remove_entry_rights_in_oris():
             try:
-                account.remove_entry_rights_in_oris()
+                account.remove_entry_rights_in_oris(EntryRightsChange.Reason.MEMBERSHIP)
             except Exception:
                 # The account stays unmarked, so the next run tries it again
                 logger.exception(f'Failed to remove entry rights for {account} ({account.registration_number})')

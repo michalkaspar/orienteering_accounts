@@ -1,0 +1,16 @@
+{% extends "emails/base.html" %}
+
+{% block body %}
+<h1>Kontrola Google skupiny členů</h1>
+<p>Ahoj,</p>
+<p>adresy v Google skupině členů nesedí s ISem. IS sám nic nezměnil, další e-mail přijde, až se seznam změní.</p>
+{% if check.missing %}<p><strong>Ve skupině chybí:</strong></p>
+<ul>
+{% for address in check.missing %}<li>{{ address.email }}{% for account in address.accounts %}, {{ account.full_name }} ({{ account.registration_number }}){% endfor %}</li>
+{% endfor %}</ul>
+{% endif %}{% if check.extra %}<p><strong>Ve skupině jsou navíc:</strong></p>
+<ul>
+{% for address in check.extra %}<li>{{ address.email }}{% for account in address.accounts %}, {{ account.full_name }} ({{ account.registration_number }}){% if not account.is_active %}, archivovaný účet{% else %}, IS ho ze skupiny už odebral{% endif %}{% empty %}, v ISu tuhle adresu nikdo nemá{% endfor %}</li>
+{% endfor %}</ul>
+{% endif %}
+{% endblock %}

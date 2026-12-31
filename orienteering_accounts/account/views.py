@@ -38,7 +38,7 @@ from orienteering_accounts.account.forms import RoleForm
 from orienteering_accounts.account.oidc import revoke_oauth_tokens
 from orienteering_accounts.account.membership_check import get_membership_check
 from orienteering_accounts.account.personal_data import PersonalDataForm, load_member, save_to_oris
-from orienteering_accounts.account.models import Role, password_link_valid_for
+from orienteering_accounts.account.models import EntryRightsChange, Role, password_link_valid_for
 
 
 from django.contrib.auth.views import LoginView, PasswordChangeView, PasswordResetView, PasswordResetDoneView, \
@@ -641,6 +641,18 @@ class MembershipCheckView(LoginRequiredMixin, PermissionsRequiredMixin, Template
         except Exception:
             logger.exception('Membership check failed')
         return context_data
+
+
+class EntryRightsChangeListView(LoginRequiredMixin, PermissionsRequiredMixin, ListView):
+    """What the IS did with the entry rights in ORIS, of everybody or of one member (?account=)."""
+    template_name = 'account/entry_rights_changes.html'
+    permissions_required = perms.account_view_perms
+    paginate_by = 200
+
+    def get_queryset(self):
+        changes = EntryRightsChange.objects.select_related('account')
+        account = self.request.GET.get('account', '')
+        return changes.filter(account=account) if account.isdigit() else changes
 
 
 class RaceSupportView(LoginRequiredMixin, PermissionsRequiredMixin, TemplateView):

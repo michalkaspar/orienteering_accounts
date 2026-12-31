@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% load i18n core %}
+
+{% block main_content %}
+    <h1>{% trans "Změny práv v ORISu" %}</h1>
+    <p class="text-muted">{% trans "Kdy a proč IS členovi v ORISu povolil nebo zakázal přihlašování. Změny udělané přímo v ORISu tu nejsou." %}</p>
+
+    <div class="table-responsive">
+    <table class="table table-stack">
+        <thead>
+        <tr>
+            <th scope="col">{% trans "Člen" %}</th>
+            <th scope="col">{% trans "Kdy" %}</th>
+            <th scope="col">{% trans "Přihlašovat sebe" %}</th>
+            <th scope="col">{% trans "Přihlašovat ostatní" %}</th>
+            <th scope="col">{% trans "Důvod" %}</th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for change in object_list %}
+        <tr>
+            <td class="card-title strong"><a href="{% url "accounts:detail" change.account_id %}">{{ change.account.full_name_inv }}</a></td>
+            <td class="date">{{ change.created|format_datetime }}</td>
+            <td>{% if change.can_entry_self %}{% trans "povoleno" %}{% else %}{% trans "zakázáno" %}{% endif %}{% if change.failed %} <span class="badge bg-danger">{% trans "ORIS nepotvrdil" %}</span>{% endif %}</td>
+            <td>{% if change.can_entry_other is None %}-{% elif change.can_entry_other %}{% trans "ano, beze změny" %}{% else %}{% trans "ne, beze změny" %}{% endif %}</td>
+            <td>{{ change.get_reason_display }}</td>
+        </tr>
+        {% empty %}
+        <tr><td class="empty" colspan="100">{% trans "Zatím žádná změna." %}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% if page_obj.has_previous %}<a class="btn btn-secondary" href="?page={{ page_obj.previous_page_number }}{% if request.GET.account %}&amp;account={{ request.GET.account|urlencode }}{% endif %}">{% trans "Novější" %}</a>{% endif %}
+    {% if page_obj.has_next %}<a class="btn btn-secondary" href="?page={{ page_obj.next_page_number }}{% if request.GET.account %}&amp;account={{ request.GET.account|urlencode }}{% endif %}">{% trans "Starší" %}</a>{% endif %}
+{% endblock main_content %}
