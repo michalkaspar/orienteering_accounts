@@ -118,7 +118,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
     document.getElementById('id_kind_override').addEventListener('change', function() { recountSoon(0); });
     people.addEventListener('change', function(event) {
-        if (event.target.name && event.target.name.indexOf('club__') === 0) recountSoon(0);
+        if (event.target.name && /^(club|fee)__/.test(event.target.name)) recountSoon(0);
     });
     /* Enter in a field would close the bills */
     form.addEventListener('keydown', function(event) {

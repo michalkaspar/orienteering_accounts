@@ -38,6 +38,7 @@ class Entry(models.Model):
     oris_club_note = models.TextField(blank=True, null=True)
     services_only = models.BooleanField(default=False)
     no_show_tolerated = models.BooleanField(default=False)
+    from_results = models.BooleanField(default=False)  # ran without an entry in ORIS, the leader confirms the fee
 
     def __str__(self):
         return f'{self.event} entry {self.account}'

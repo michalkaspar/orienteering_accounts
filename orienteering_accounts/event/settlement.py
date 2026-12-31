@@ -88,6 +88,7 @@ def split_equally(total: int, count: int) -> typing.List[Decimal]:
 class Settlement:
     """
     ``shared_costs`` are (key, cost, entry ids), the costs do not have to be saved yet.
+    ``fees`` are the entry fees filled in by the leader for the people found in the results, by entry id.
     ``overrides`` are the contributions of the club changed by the leader, by (entry id, key of the item).
     """
 
@@ -97,7 +98,9 @@ class Settlement:
         shared_costs: typing.Iterable[typing.Tuple[str, SharedCost, typing.Collection[int]]] = (),
         overrides: typing.Dict[typing.Tuple[int, str], Decimal] = None,
         notes: typing.Dict[int, str] = None,
+        fees: typing.Dict[int, int] = None,
     ):
+        self.fees = fees or {}
         self.event = event
         self.overrides = overrides or {}
         self.notes = notes or {}
@@ -124,6 +127,8 @@ class Settlement:
     def _get_person(self, entry: Entry) -> Person:
         entry.event = self.event  # its results are asked for only once
         person = Person(entry)
+        if entry.from_results:
+            entry.fee = self.fees.get(entry.pk, entry.fee)
 
         if not entry.services_only:
             share, reason, person.is_no_show_tolerated = entry.get_entry_fee_rule(check_started=True)
@@ -157,6 +162,8 @@ class Settlement:
             person.note = entry.debt_note
         elif person.did_not_start:
             person.note = _('Neúčast na závodě.')
+        elif entry.from_results:
+            person.note = _('Start bez přihlášky v ORISu.')
         return person
 
     def _add_shared_cost(self, key: str, cost: SharedCost, entry_ids: typing.Collection[int]):
@@ -255,6 +262,10 @@ class Settlement:
             YearEndRanking.objects.filter(year=self.event.date.year - 1).values_list('account_id', 'position')
         )
 
+    @property
+    def people_from_results(self) -> typing.List[Person]:
+        return [person for person in self.people if person.entry.from_results]
+
     # ---------- Totals ----------
 
     @property
@@ -313,7 +324,7 @@ class Settlement:
 
         for person in self.people:
             person.entry.debt_note = person.note
-            person.entry.save(update_fields=['debt_note'])
+            person.entry.save(update_fields=['debt_note', 'fee'] if person.entry.from_results else ['debt_note'])
 
         if not close:
             return

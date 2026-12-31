@@ -301,6 +301,45 @@ class Event(models.Model):
         self.entries_synced_at = timezone.now()
         self.save(update_fields=['entries_synced_at'])
 
+    def add_runners_from_results(self):
+        """
+        Members who are in the results but have no entry (entered on the spot, swapped runners) belong to the bills too.
+
+        Only after the race: until then update_entries() removes everybody whom ORIS does not have among the entries.
+        """
+        if not self.date or self.date >= timezone.localdate():
+            return
+        if self.is_relay or self.is_multi_stage or self.is_stage or self.is_training or not self.has_results:
+            return
+
+        started = {number: result for number, result in self.results.items() if result.time != 'DNS'}
+
+        if not self.bills_solved:
+            # ORIS has corrected the results in the meantime
+            for entry in self.entries.filter(from_results=True).exclude(account__registration_number__in=started):
+                if entry.additional_services:
+                    entry.from_results, entry.services_only = False, True
+                    entry.category_name, entry.fee = '', 0
+                    entry.save(update_fields=['from_results', 'services_only', 'category_name', 'fee'])
+                else:
+                    entry.delete()
+
+        entered = set(self.racing_entries.values_list('account__registration_number', flat=True))
+        for account in Account.objects.filter(registration_number__in=set(started) - entered):
+            category_name = started[account.registration_number].class_name
+            # Services ordered without an entry stay as they are
+            Entry.objects.update_or_create(
+                account=account,
+                event=self,
+                defaults=dict(
+                    from_results=True,
+                    services_only=False,
+                    oris_category_id=self.get_category_oris_id(category_name),
+                    category_name=category_name,
+                    fee=int(self.get_category_fee(category_name)),
+                ),
+            )
+
     def send_payment_info_email(self):
 
         event_balance = ORISClient.get_club_event_balance(self.oris_id)
@@ -335,6 +374,8 @@ class Event(models.Model):
             date__lt=timezone.localdate()
         ):
             logger.info(f'Sending debts email to leader for event {event}.')
+            # Without results the e-mail goes as well, they are looked up again when the leader opens the bills
+            event.add_runners_from_results()
             event.send_leader_debts_email()
 
     def send_leader_debts_email(self):
@@ -343,6 +384,8 @@ class Event(models.Model):
 
         context = {
             'event': self,
+            'has_results': not self.is_waiting_for_results,
+            'from_results': self.entries.filter(from_results=True).select_related('account'),
             'bills_url': f'https://{settings.PROJECT_DOMAIN}{reverse("events:bills", args=[self.pk, self.leader.leader_key])}'
         }
 
@@ -414,6 +457,12 @@ class Event(models.Model):
             if category_dict.get('Name') == category_name:
                 return Decimal(category_dict.get('Fee', 0))
         return Decimal(0)
+
+    def get_category_oris_id(self, category_name: str) -> int:
+        for category_dict in self.categories_data.values():
+            if category_dict.get('Name') == category_name:
+                return int(category_dict.get('ID') or 0)
+        return 0
 
     @property
     def is_multi_stage(self):

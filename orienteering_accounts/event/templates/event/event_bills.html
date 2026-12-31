@@ -16,6 +16,16 @@
         {% blocktrans with local_sum=settlement.oris_total oris_sum=event_balance.to_be_paid currency=event_balance.currency %}Startovné a služby dají dohromady {{ local_sum }} {{ currency }}, ale ORIS po klubu chce {{ oris_sum }} {{ currency }}.{% endblocktrans %}
     </div>
     {% endif %}
+    {% if event.is_waiting_for_results %}
+    <div class="alert alert-warning" role="alert">{% trans "V ORISu nejsou výsledky našich závodníků. IS proto počítá, že startovali všichni přihlášení, a nepozná, kdo běžel bez přihlášky. Zkontroluj to prosím ručně." %}</div>
+    {% endif %}
+    {% if settlement.people_from_results %}
+    <div class="alert alert-warning" role="alert">
+        {% trans "Ve výsledcích jsou, ale přihlášku v ORISu nemají:" %}
+        <strong>{% for person in settlement.people_from_results %}{{ person.entry.account.full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</strong>.
+        {% trans "Startovné IS předvyplnil podle kategorie. Klikni u nich na jméno a oprav ho, když se platilo jinak. Kdo už zaplatil na místě, má mít 0." %}
+    </div>
+    {% endif %}
     {% if form.costs.total_error_count %}
     <div class="alert alert-danger" role="alert">{% trans "Něco chybí ve společných nákladech, podívej se na červené popisky." %}</div>
     {% endif %}

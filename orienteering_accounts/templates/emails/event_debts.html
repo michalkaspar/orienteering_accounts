@@ -4,7 +4,12 @@
 <h1>Vyúčtování závodu</h1>
 <p>Ahoj,</p>
 <p>závod <strong>{{ event.name }} ({{ event.date|date:"j. n. Y" }})</strong> máte za sebou. Jako vedoucí prosím zkontroluj jeho vyúčtování, případně ho uprav a potvrď.</p>
-{% include "emails/includes/button.html" with url=bills_url label="Otevřít vyúčtování" %}
-<p>Vyplnit půjde, až budou v ORISu výsledky závodu.</p>
-<p>Díky!</p>
+{% if from_results %}<p><strong>Ve výsledcích jsou, ale přihlášku v ORISu nemají:</strong></p>
+<ul>
+{% for entry in from_results %}<li>{{ entry.account.full_name }}, {{ entry.category_name }}</li>
+{% endfor %}</ul>
+<p>Do vyúčtování jsou už přidaní. Zkontroluj u nich prosím startovné, kdo zaplatil na místě, má mít 0.</p>
+{% endif %}{% include "emails/includes/button.html" with url=bills_url label="Otevřít vyúčtování" %}
+{% if not has_results %}<p>Vyplnit půjde, až budou v ORISu výsledky závodu.</p>
+{% endif %}<p>Díky!</p>
 {% endblock %}

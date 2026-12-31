@@ -194,6 +194,10 @@ class SettlementForm:
                 overrides[int(entry_id), key] = amount
         return overrides
 
+    def _get_posted_fees(self) -> dict:
+        fees = {entry_id: self._parse_amount(self.data.get(f'fee__{entry_id}')) for entry_id in self.entry_ids}
+        return {entry_id: int(fee) for entry_id, fee in fees.items() if fee is not None and fee >= 0}
+
     @staticmethod
     def _parse_amount(value) -> typing.Optional[Decimal]:
         try:
@@ -211,7 +215,7 @@ class SettlementForm:
             entry_id: self.data[f'note__{entry_id}'].strip()[:255]
             for entry_id in self.entry_ids if f'note__{entry_id}' in self.data
         }
-        return Settlement(self.event, self._get_shared_costs(), self._get_posted_overrides(), notes)
+        return Settlement(self.event, self._get_shared_costs(), self._get_posted_overrides(), notes, self._get_posted_fees())
 
     @transaction.atomic
     def save(self, close: bool):
