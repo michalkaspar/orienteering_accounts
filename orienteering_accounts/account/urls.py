@@ -8,7 +8,7 @@ from orienteering_accounts.account.views import (
     BankTransactionListView, AllBankTransactionsView, AccountPasswordSetView, AccountPasswordLinkSendView,
     MembershipSeasonListView,
     MembershipSeasonCreateView, MembershipSeasonEditView, MembershipSeasonPreviewView, BankTransactionAssignView,
-    MembershipCheckView, RaceSupportView, PersonalDataView
+    MembershipCheckView, RaceSupportView, PersonalDataView, EntryRightsChangeListView
 )
 
 app_name = 'accounts'
@@ -39,6 +39,7 @@ urlpatterns = [
     path('', AccountListView.as_view(), name='list'),
     path('export/', AccountExportView.as_view(), name='export'),
     path('membership-check/', MembershipCheckView.as_view(), name='membership_check'),
+    path('entry-rights/', EntryRightsChangeListView.as_view(), name='entry_rights_changes'),
     path('race-support/', RaceSupportView.as_view(), name='race_support'),
     path('clubroom-chip-list/', ClubroomChipNumberView.as_view(), name='clubroom_chip_list'),
     path('clubroom-chip-list/export/', ClubroomChipNumberExportView.as_view(), name='clubroom_chip_list_export'),

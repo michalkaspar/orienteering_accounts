@@ -24,11 +24,16 @@ class GoogleAPIClient:
         return self._get_service('admin', 'directory_v1', scopes=scopes)
 
     def get_group_members(self, group_email: str = settings.GOOGLE_GROUP_MEMBERS) -> typing.List[dict]:
-        response = self.members_service.members().list(groupKey=group_email).execute()
-        return [member for member in response.get('members', [])]
+        members, service = [], self.members_service.members()
+        request = service.list(groupKey=group_email, maxResults=200)
+        while request is not None:  # Google sends at most 200 members at once
+            response = request.execute()
+            members += response.get('members', [])
+            request = service.list_next(request, response)
+        return members
 
     def has_member(self, member_email: str, group_email: str = settings.GOOGLE_GROUP_MEMBERS) -> bool:
-        return member_email.lower() in [member['email'].lower() for member in self.get_group_members(group_email=group_email)]
+        return member_email.lower() in [member.get('email', '').lower() for member in self.get_group_members(group_email=group_email)]
 
     def add_member(self, member_email: str, group_email: str = settings.GOOGLE_GROUP_MEMBERS) -> None:
         if not self.has_member(member_email, group_email=group_email):

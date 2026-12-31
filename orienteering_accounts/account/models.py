@@ -524,18 +524,30 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
         membership_ok = self.club_membership_paid or not self.is_late_with_club_membership_payment
         return membership_ok and self.balance > Decimal(str(settings.MAXIMUM_NEGATIVE_BALANCE))
 
-    def restore_entry_rights(self):
-        self.add_entry_rights_in_oris()
+    def restore_entry_rights(self, reason: str):
+        self.add_entry_rights_in_oris(reason)
         if self.is_late_with_club_membership_payment:
             self.is_late_with_club_membership_payment = False
             self.save(update_fields=["is_late_with_club_membership_payment"])
         self.send_entry_rights_restored_info_email()
 
-    def add_entry_rights_in_oris(self):
-        ORISClient.set_club_entry_rights(self.oris_id, self.oris_club_member_id, can_entry_self=True)
+    def add_entry_rights_in_oris(self, reason: str):
+        self._set_entry_rights_in_oris(True, reason)
 
-    def remove_entry_rights_in_oris(self):
-        ORISClient.set_club_entry_rights(self.oris_id, self.oris_club_member_id, can_entry_self=False)
+    def remove_entry_rights_in_oris(self, reason: str):
+        self._set_entry_rights_in_oris(False, reason)
+
+    def _set_entry_rights_in_oris(self, can_entry_self: bool, reason: str):
+        change = EntryRightsChange(account=self, can_entry_self=can_entry_self, reason=reason)
+        try:
+            change.can_entry_other = ORISClient.set_club_entry_rights(
+                self.oris_id, self.oris_club_member_id, can_entry_self=can_entry_self
+            )
+        except Exception:
+            change.failed = True
+            raise
+        finally:
+            change.save()
 
     @classmethod
     def waiting_for_payment(cls) -> Q:
@@ -1194,6 +1206,29 @@ class YearEndRanking(BaseModel):
         constraints = [
             models.UniqueConstraint(fields=["account", "year"], name="unique_year_end_ranking"),
         ]
+
+
+class EntryRightsChange(BaseModel):
+    """Every change of the entry rights in ORIS made by the IS, so that a lost right can be explained."""
+
+    class Reason(models.TextChoices):
+        DEBT = "DEBT", _("Dluh překročil povolenou mez")
+        DEBT_PAID = "DEBT_PAID", _("Dluh je zaplacený")
+        MEMBERSHIP = "MEMBERSHIP", _("Nezaplacené členské příspěvky")
+        MEMBERSHIP_PAID = "MEMBERSHIP_PAID", _("Členské příspěvky jsou zaplacené")
+
+    account = models.ForeignKey("account.Account", on_delete=models.CASCADE, related_name="entry_rights_changes")
+    can_entry_self = models.BooleanField(verbose_name=_("Přihlašovat sebe"))
+    # The IS never changes this one, it only sends back what ORIS has. Empty when ORIS did not answer.
+    can_entry_other = models.BooleanField(null=True, verbose_name=_("Přihlašovat ostatní"))
+    reason = models.CharField(max_length=20, choices=Reason.choices, verbose_name=_("Důvod"))
+    failed = models.BooleanField(default=False, verbose_name=_("ORIS změnu nepotvrdil"))
+
+    class Meta:
+        ordering = ("-created", "-pk")
+
+    def __str__(self):
+        return f"{self.account} {self.get_reason_display()}"
 
 
 class Transaction(BaseModel):

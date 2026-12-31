@@ -11,6 +11,7 @@ from django.template.loader import render_to_string
 from django.test import SimpleTestCase, TestCase, override_settings
 from model_bakery import baker
 
+from orienteering_accounts.account.google_group_check import CheckedAddress, GoogleGroupCheck
 from orienteering_accounts.account.models import Account, MembershipSeason
 from orienteering_accounts.core.utils.emails import _prepare_plaintext
 from orienteering_accounts.event.models import Event
@@ -50,6 +51,9 @@ class EmailsTestCase(TestCase):
             'membership_check': {'check': {'unregistered': [checked], 'unpaid': [], 'archived': []}, 'domain': 'is.example'},
             'removed_entry_rights': {'accounts': [self.account]},
             'removed_from_googlespace': {'accounts': [self.account]},
+            'google_group_check': {'check': GoogleGroupCheck(
+                missing=[CheckedAddress('jana@example.com', [self.account])], extra=[CheckedAddress('nikdo@example.com', [])],
+            )},
         }
         emails = {name: render_to_string(f'emails/{name}.html', context) for name, context in rendered.items()}
 
