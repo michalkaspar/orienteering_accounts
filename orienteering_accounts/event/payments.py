@@ -9,7 +9,7 @@ import re
 import typing
 import urllib.parse
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 from decimal import Decimal
 
@@ -21,7 +21,7 @@ from django.utils.translation import gettext as _
 
 from orienteering_accounts.account.models import BankTransaction
 from orienteering_accounts.entry.models import Entry
-from orienteering_accounts.event.models import Event, EventPayment
+from orienteering_accounts.event.models import Event, EventPayment, EventPaymentOrder
 from orienteering_accounts.oris.client import ORISClient, ORISRateLimitExceeded
 
 logger = logging.getLogger(__name__)
@@ -61,12 +61,8 @@ def _update_balance(event: Event):
     if event.balance_synced_at is None:
         # Old races are not imported any more, so they do not know with which others they are billed
         event.oris_multi_parent_id = ORISClient.get_event(event.oris_id).oris_multi_parent_id or None
-    balance = ORISClient.get_club_event_balance(event.oris_id)
-    event.balance_total = balance.total if balance else ZERO
-    event.balance_paid = balance.paid if balance else ZERO
-    event.balance_vs = ((balance.payment_vs if balance else '') or '')[:50]
-    event.balance_synced_at = timezone.now()
-    event.save(update_fields=['oris_multi_parent_id', 'balance_total', 'balance_paid', 'balance_vs', 'balance_synced_at'])
+        event.save(update_fields=['oris_multi_parent_id'])
+    event.store_balance(ORISClient.get_club_event_balance(event.oris_id))
 
 
 # ---------- Debts: a race, or more races that ORIS bills together ----------
@@ -75,6 +71,7 @@ def _update_balance(event: Event):
 class Debt:
     events: typing.List[Event]
     payments: typing.List[EventPayment]
+    orders: typing.List[EventPaymentOrder] = field(default_factory=list)  # the newest first
 
     class State:
         PAID, CONFIRMED, DIFFERENT, UNPAID = 'paid', 'confirmed', 'different', 'unpaid'
@@ -103,6 +100,10 @@ class Debt:
     @property
     def currency(self) -> str:
         return self.event.currency if self.event.is_in_foreign_currency else 'Kč'
+
+    @property
+    def event_currency(self) -> str:
+        return self.event.currency
 
     @property
     def sent(self) -> Decimal:
@@ -185,7 +186,16 @@ def get_debts(events: QuerySet) -> typing.List[Debt]:
     ).select_related('bank_transaction'):
         payments[payment.event_id].append(payment)
 
-    debts = [Debt(group, [payment for event in group for payment in payments[event.pk]]) for group in groups.values()]
+    orders = defaultdict(list)
+    for order in EventPaymentOrder.objects.filter(
+        event__in=[event.pk for group in groups.values() for event in group]
+    ).select_related('sent_by', 'event'):
+        orders[order.event.billed_together_id].append(order)
+
+    debts = [
+        Debt(group, [payment for event in group for payment in payments[event.pk]], orders[group_id])
+        for group_id, group in groups.items()
+    ]
     return sorted(
         (debt for debt in debts if debt.total or debt.payments), key=lambda debt: (debt.event.date, debt.event.pk), reverse=True
     )

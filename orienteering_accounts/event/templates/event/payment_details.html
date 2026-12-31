@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% load i18n core %}
+
+{% block main_content %}
+    <h1>{% trans "Platba za závod" %}</h1>
+    <p><strong>{% if debt %}{% for race in debt.events %}{{ race.name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}{{ event.name }}{% endif %}</strong>, {{ event.date|format_date }}</p>
+    {% if not is_fresh %}<div class="alert alert-warning" role="alert">{% trans "ORIS teď neodpovídá, částka je z posledního načtení. Zkus stránku za chvíli obnovit." %}</div>{% endif %}
+    {% if event.cancelled %}<div class="alert alert-warning" role="alert">{% trans "Závod je zrušený, nic neplať." %}</div>
+    {% elif debt and debt.to_pay %}
+    {% include "event/includes/pay_details.html" %}
+    {% include "event/includes/copy_script.html" %}
+    {% else %}<div class="alert alert-success" role="status">{% trans "Teď není co platit." %}</div>{% endif %}
+{% endblock main_content %}
+
+{% block right-sidebar %}
+{% endblock %}

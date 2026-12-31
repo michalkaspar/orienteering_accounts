@@ -35,7 +35,9 @@ class CancelledEventTestCase(TestCase):
             UpdatedDateTime=None, Fee=200, RentSI=False, ClubNote='',
         )]
         self.mocks['get_event_additional_services'].return_value = {}
-        self.mocks['get_club_event_balance'].return_value = SimpleNamespace(to_be_paid=200, currency='CZK', payment_vs='1')
+        self.mocks['get_club_event_balance'].return_value = SimpleNamespace(
+            to_be_paid=200, total=200, paid=0, currency='CZK', payment_vs='1'
+        )
 
     def _run(self, cancelled, days=7):
         event = OrisEvent(**{

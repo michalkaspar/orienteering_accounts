@@ -325,6 +325,10 @@ OAUTH2_PROVIDER = {
 }
 
 EVENT_PAYMENT_EMAILS_SEND_TO = config('PROJECT_EVENT_PAYMENT_EMAILS_SEND_TO', default='', cast=Csv())
+# Who pays the races, gets the order after it is checked by EVENT_PAYMENT_EMAILS_SEND_TO
+EVENT_PAYMENT_TREASURER_EMAILS = config('PROJECT_EVENT_PAYMENT_TREASURER_EMAILS', default='', cast=Csv())
+EVENT_PAYMENT_REMINDER_DAYS = 2
+EVENT_PAYMENT_REMINDER_DAYS_AFTER_RACE = 14
 ACCOUNT_CREATED_EMAILS_SEND_TO = config('PROJECT_ACCOUNT_CREATED_EMAILS_SEND_TO', default='', cast=Csv())
 MEMBERSHIP_CHECK_SEND_TO = (
     config('PROJECT_MEMBERSHIP_CHECK_SEND_TO', default='', cast=Csv()) or ACCOUNT_CREATED_EMAILS_SEND_TO
@@ -350,6 +354,7 @@ ORIS_LEVELS_WITHOUT_CLUB_CONTRIBUTION = [6, 13, 18]  # other races, winter leagu
 # Levels that decide how the club contributes, the rest are other official races
 ORIS_LEVELS_CHAMPIONSHIP = [1]
 ORIS_LEVELS_A = [2, 7, 8]  # A ranking, Czech relay cup, Czech cup
+ORIS_LEVELS_NATIONAL = [1, 2, 7, 8, 9]  # championship, A ranking, Czech cups, league of clubs
 ORIS_LEVELS_MULTI_STAGE = [5, 16]
 # Championships where the club contributes to accommodation: long, middle, sprint, relays, sprint relays, knock-out sprint
 ORIS_CHAMPIONSHIP_DISCIPLINES_WITH_ACCOMMODATION = [1, 2, 3, 5, 15, 16]

@@ -3,6 +3,7 @@ import logging
 from django.core.management import BaseCommand
 
 from orienteering_accounts.event.models import Event
+from orienteering_accounts.event.payment_orders import send_late_reviews, send_review_reminders
 from orienteering_accounts.event.payments import match_payments, update_balances
 from orienteering_accounts.oris.client import ORISClient
 
@@ -47,5 +48,7 @@ class Command(BaseCommand):
 
             update_balances()
             match_payments()
+            send_late_reviews()
+            send_review_reminders()
         finally:
             ORISClient.log_request_stats()

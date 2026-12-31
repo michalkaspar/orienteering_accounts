@@ -98,6 +98,12 @@ class Event(models.Model):
     balance_vs = models.CharField(max_length=50, blank=True, default='')
     balance_synced_at = models.DateTimeField(null=True, blank=True)
 
+    # E-mail with the payment for the administrators, they check it and send it to the treasurer
+    payment_review_sent_at = models.DateTimeField(null=True, blank=True)
+    payment_review_reminded_at = models.DateTimeField(null=True, blank=True)
+    # Nothing was owed at the deadline of the entries, the e-mail is sent if it changes
+    is_payment_review_waiting = models.BooleanField(default=False)
+
     class Meta:
         ordering = ("date",)
 
@@ -336,22 +342,49 @@ class Event(models.Model):
         if not event_balance:
             return
 
+        self.store_balance(event_balance)
+        self.is_payment_review_waiting = event_balance.to_be_paid <= 0
+        # The races billed together have the same amount, one e-mail is enough until somebody solves it
+        if not self.is_payment_review_waiting and not (settings.EVENT_PAYMENT_TREASURER_EMAILS and self.is_payment_review_pending):
+            self.send_payment_review(event_balance.to_be_paid, event_balance.currency, event_balance.payment_vs)
+            self.payment_review_sent_at = timezone.now()
+
+        if self.processing_state == Event.ProcessingType.UNPROCESSED:
+            self.processing_state = Event.ProcessingType.PAYMENT_INFO_EMAIL_SENT
+        self.save(update_fields=['processing_state', 'is_payment_review_waiting', 'payment_review_sent_at'])
+
+    def send_payment_review(self, amount: Decimal, currency: str, variable_symbol: typing.Optional[str], is_reminder: bool = False):
         context = {
-            'event_balance': event_balance,
             'event': self,
-            'club_id': settings.CLUB_ID
+            'amount': amount,
+            'currency': currency,
+            'variable_symbol': variable_symbol,
+            'club_id': settings.CLUB_ID,
+            'is_reminder': is_reminder,
+            'has_treasurer': bool(settings.EVENT_PAYMENT_TREASURER_EMAILS),
         }
-
-        html_content = render_to_string('emails/event_payment_info.html', context)
-
         email_utils.send_email(
             recipient_list=settings.EVENT_PAYMENT_EMAILS_SEND_TO,
-            subject=f'{self.date.strftime("%d.%m.%Y")} {self.oris_id} {self.name} - platba',
-            html_content=html_content
+            subject=f'{self.date.strftime("%d.%m.%Y")} {self.oris_id} {self.name} - platba{" (připomínka)" if is_reminder else ""}',
+            html_content=render_to_string('emails/event_payment_info.html', context)
         )
 
-        self.processing_state = Event.ProcessingType.PAYMENT_INFO_EMAIL_SENT
-        self.save(update_fields=['processing_state'])
+    @property
+    def is_payment_review_pending(self) -> bool:
+        """The administrators got the e-mail and have neither sent nor refused the payment yet."""
+        reviewed = self.billed_together.aggregate(last=models.Max('payment_review_sent_at'))['last']
+        return reviewed is not None and not self.payment_orders_together.filter(created__gte=reviewed).exists()
+
+    @property
+    def payment_orders_together(self) -> models.QuerySet:
+        return EventPaymentOrder.objects.filter(event__in=self.billed_together).select_related('sent_by')
+
+    def store_balance(self, balance):
+        self.balance_total = balance.total if balance else Decimal(0)
+        self.balance_paid = balance.paid if balance else Decimal(0)
+        self.balance_vs = ((balance.payment_vs if balance else '') or '')[:50]
+        self.balance_synced_at = timezone.now()
+        self.save(update_fields=['balance_total', 'balance_paid', 'balance_vs', 'balance_synced_at'])
 
     @classmethod
     def send_leader_debts_emails(cls):
@@ -643,3 +676,27 @@ class EventPayment(BaseModel):
     class Meta:
         unique_together = ('event', 'bank_transaction')
         ordering = ('bank_transaction__date', 'pk')
+
+
+class EventPaymentOrder(BaseModel):
+    """The administrator has sent the treasurer the order to pay a race, or has decided not to send it."""
+
+    class Kind(models.TextChoices):
+        TREASURER = 'TREASURER', _('Jen pokladník')
+        LEADER = 'LEADER', _('Pokladník a vedoucí závodu')
+        ENTERED = 'ENTERED', _('Pokladník a všichni přihlášení')
+        SKIPPED = 'SKIPPED', _('Neposílat')
+
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name='payment_orders')
+    sent_by = models.ForeignKey(Account, on_delete=models.SET_NULL, null=True, related_name='+')
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    amount = models.DecimalField(decimal_places=2, max_digits=9)
+    note = models.TextField(blank=True, default='')
+    copies = models.TextField(blank=True, default='')
+
+    class Meta:
+        ordering = ('-created', '-pk')
+
+    @property
+    def is_skipped(self) -> bool:
+        return self.kind == self.Kind.SKIPPED

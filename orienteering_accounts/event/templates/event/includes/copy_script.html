@@ -1,0 +1,10 @@
+{% load i18n %}<script>
+document.addEventListener('click', async function (event) {
+    const button = event.target.closest('[data-copy]');
+    if (!button) return;
+    await navigator.clipboard.writeText(button.dataset.copy);
+    const label = button.textContent;
+    button.textContent = '{% trans "Zkopírováno" %}';
+    setTimeout(function () { button.textContent = label; }, 1500);
+});
+</script>

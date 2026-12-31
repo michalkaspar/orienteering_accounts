@@ -10,7 +10,7 @@ from django.utils.translation import gettext_lazy as _
 
 from orienteering_accounts.account.models import Account, Transaction
 from orienteering_accounts.entry.models import Entry, EntryCost
-from orienteering_accounts.event.models import Event, EventLeaderRule, SharedCost
+from orienteering_accounts.event.models import Event, EventLeaderRule, EventPaymentOrder, SharedCost
 from orienteering_accounts.event.settlement import Settlement
 from orienteering_accounts.oris import choices as oris_choices
 
@@ -87,6 +87,19 @@ def without_zeros(number: Decimal) -> str:
 class EventPaymentForm(forms.Form):
     bank_transaction = forms.IntegerField()
     amount = forms.DecimalField(max_digits=9, decimal_places=2, min_value=Decimal('0.01'))
+
+
+class EventPaymentOrderForm(forms.Form):
+    kind = forms.ChoiceField(choices=EventPaymentOrder.Kind.choices)
+    note = forms.CharField(required=False, max_length=2000)
+    seen = forms.CharField()  # the amount and the number of orders the administrator has checked
+    leaders = forms.TypedMultipleChoiceField(coerce=int, required=False)
+    entered = forms.TypedMultipleChoiceField(coerce=int, required=False)
+
+    def __init__(self, *args, leaders, entered, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['leaders'].choices = [(account.pk, account) for account in leaders]
+        self.fields['entered'].choices = [(account.pk, account) for account in entered]
 
 
 class EventKindForm(forms.ModelForm):

@@ -2,17 +2,20 @@
 {% load event core %}
 
 {% block body %}
-<h1>Platba za závod</h1>
+{% if is_reminder %}<p><strong>Připomínka: tahle platba ještě není odeslaná pokladníkovi.</strong></p>
+{% endif %}<h1>Platba za závod</h1>
 <p>Prosím zaplaťte vklady na <strong>{{ event.name }} ({{ event.date|date:"j. n. Y" }})</strong>.</p>
 <table class="table">
-<tr><td>Částka: </td><td><strong>{{ event_balance.to_be_paid }} {{ event_balance.currency }}</strong></td></tr>
+<tr><td>Částka: </td><td><strong>{{ amount }} {{ currency }}</strong></td></tr>
 <tr><td>Číslo účtu: </td><td><strong>{{ event.entry_bank_account }}</strong></td></tr>
-<tr><td>Variabilní symbol: </td><td><strong>{{ event_balance.payment_vs }}</strong></td></tr>
+<tr><td>Variabilní symbol: </td><td><strong>{{ variable_symbol|default:"-" }}</strong></td></tr>
 <tr><td>Místo konání: </td><td>{{ event.venue }}</td></tr>
 <tr><td>Region: </td><td>{{ event.region }}</td></tr>
 <tr><td>Pořadatel: </td><td>{{ event.organizer_1.name }}</td></tr>
 </table>
-{% get_bulletin_url event as bulletin_url %}{% url "events:entries" event.id as path %}{% project_url path as entries_link %}
+{% if has_treasurer %}{% url "events:payment_order" event.id as order_path %}{% project_url order_path as order_url %}
+{% include "emails/includes/button.html" with url=order_url label="Zkontrolovat a poslat" %}
+{% endif %}{% get_bulletin_url event as bulletin_url %}{% url "events:entries" event.id as path %}{% project_url path as entries_link %}
 <ul>
 <li><a href="https://oris.orientacnisporty.cz/Zavod?id={{ event.oris_id }}">Závod v ORISu</a></li>
 {% if bulletin_url %}<li><a href="{{ bulletin_url }}">Rozpis</a></li>

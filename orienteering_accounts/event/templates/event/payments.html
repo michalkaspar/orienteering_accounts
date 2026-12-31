@@ -45,21 +45,7 @@
             <td colspan="100"><div id="debt-{{ debt.event.pk }}" class="collapse"><div class="tx-details">
                 {% if debt.events|length > 1 %}<p>{% trans "Tyhle závody ORIS účtuje dohromady." %}</p>{% endif %}
                 {% if debt.to_pay %}
-                <div class="pay">
-                    <div>
-                        <h2 class="h5">{% trans "Údaje pro platbu" %}</h2>
-                        <dl class="pay__list">
-                            {% include "event/includes/pay_item.html" with label=_("Účet") value=debt.event.entry_bank_account copy=debt.event.entry_bank_account %}
-                            {% include "event/includes/pay_item.html" with label=_("Částka") value=debt.to_pay|floatformat:"-2g" unit=debt.currency copy=debt.to_pay|floatformat:"-2" %}
-                            {% include "event/includes/pay_item.html" with label=_("Variabilní symbol") value=debt.variable_symbol copy=debt.variable_symbol %}
-                            {% include "event/includes/pay_item.html" with label=_("Zpráva pro příjemce") value=debt.message copy=debt.message %}
-                        </dl>
-                        <p class="text-muted">{% blocktrans with when=debt.synced_at|format_datetime %}Podle ORISu k {{ when }}. Přihlášky se od té doby mohly změnit.{% endblocktrans %}
-                            <a href="https://oris.orientacnisporty.cz/PrehledVkladu?id={{ debt.event.oris_id }}#{{ club_id }}">{% trans "Přehled vkladů v ORISu" %}</a></p>
-                    </div>
-                    {% if debt.qr_url %}<img class="pay__qr" loading="lazy" width="200" height="200" src="{{ debt.qr_url }}" alt="{% trans "QR platba" %}">
-                    {% elif not debt.event.is_in_foreign_currency %}<p class="text-muted">{% trans "QR kód nejde vytvořit, v ORISu není číslo účtu ve tvaru 123456/0100." %}</p>{% endif %}
-                </div>
+                {% include "event/includes/pay_details.html" %}
                 {% else %}
                 <p>
                     {% trans "Účet pořadatele" %}: <strong>{{ debt.event.entry_bank_account|default:"-" }}</strong><br>
@@ -67,6 +53,8 @@
                     <a href="https://oris.orientacnisporty.cz/PrehledVkladu?id={{ debt.event.oris_id }}#{{ club_id }}">{% trans "Přehled vkladů v ORISu" %}</a>
                 </p>
                 {% endif %}
+                {% for order in debt.orders %}<p class="mb-1">{% include "event/includes/payment_order_line.html" %}</p>{% endfor %}
+                {% if debt.to_pay and can_assign and has_treasurer %}<p><a class="btn btn-primary btn-sm" href="{% url "events:payment_order" debt.event.pk %}">{% if debt.orders %}{% trans "Poslat pokladníkovi znovu" %}{% else %}{% trans "Zkontrolovat a poslat pokladníkovi" %}{% endif %}</a></p>{% endif %}
                 {% if debt.payments %}
                 <table class="table">
                     <thead><tr>
@@ -102,14 +90,5 @@
         </tbody>
     </table>
     </div>
-    <script>
-    document.addEventListener('click', async function (event) {
-        const button = event.target.closest('[data-copy]');
-        if (!button) return;
-        await navigator.clipboard.writeText(button.dataset.copy);
-        const label = button.textContent;
-        button.textContent = '{% trans "Zkopírováno" %}';
-        setTimeout(function () { button.textContent = label; }, 1500);
-    });
-    </script>
+    {% include "event/includes/copy_script.html" %}
 {% endblock main_content %}
