@@ -1,6 +1,7 @@
 import typing, logging
 from datetime import date, timedelta
 from decimal import Decimal
+from functools import partial
 from urllib.parse import urljoin
 
 import requests
@@ -277,6 +278,7 @@ class Event(models.Model):
     def update_entries(self):
         additional_services = ORISClient.get_event_additional_services(self.oris_id)
 
+        racing_account_ids = set(self.racing_entries.values_list('account_id', flat=True))
         account_ids = set()
         claimed_user_ids = set()
 
@@ -293,6 +295,8 @@ class Event(models.Model):
             entry = Entry.upsert_services_only_from_oris(user_id, self, additional_services[user_id])
             if entry:
                 account_ids.add(entry.account_id)
+                if entry.account_id in racing_account_ids and not self.cancelled:
+                    transaction.on_commit(partial(self._notify_services_left, entry))
 
         for entry in self.entries.exclude(account_id__in=account_ids):
             entry.transactions.filter(is_future=True).delete()
@@ -300,6 +304,32 @@ class Event(models.Model):
 
         self.entries_synced_at = timezone.now()
         self.save(update_fields=['entries_synced_at'])
+
+    def _notify_services_left(self, entry: Entry):
+        try:
+            self.send_services_left_email(entry)
+        except Exception:
+            # The import of the other events must go on
+            logger.exception(f'Cannot notify {entry.account} about the services left at event {self}.')
+
+    def send_services_left_email(self, entry: Entry):
+        """The member cancelled the race entry, but ORIS keeps the additional services ordered."""
+        account = entry.account
+        if account.skip_emails or not account.email:
+            return
+
+        services = Entry.aggregate_additional_services_by_id(entry.additional_services).values()
+        context = {
+            'event': self,
+            'account': account,
+            'services': [{'name': service['name'], 'price': self.to_czk(service['total_fee'])} for service in services],
+        }
+
+        email_utils.send_email(
+            recipient_list=account.email_recipients,
+            subject=f'{self.date.strftime("%d.%m.%Y")} {self.name} - zůstala ti objednaná služba',
+            html_content=render_to_string('emails/entry_services_left.html', context)
+        )
 
     def send_payment_info_email(self):
 
