@@ -1,7 +1,8 @@
 """
 Settlement of a race: what everybody cost and who pays it, the member or the club.
 
-The rules are those of the page Spoluúčast on the club website. Amounts are whole Czech crowns.
+The rules are those of the page Spoluúčast on the club website. Amounts are whole Czech crowns,
+those in the currency of a foreign race are converted by its exchange rate.
 """
 import logging
 import re
@@ -41,6 +42,7 @@ class Item:
     club: Decimal = ZERO
     is_manual: bool = False
     shared_cost: typing.Optional[SharedCost] = None
+    original_price: typing.Optional[Decimal] = None  # in the currency of the race
 
     @property
     def member(self) -> Decimal:
@@ -114,10 +116,14 @@ class Settlement:
                 item.club = min(max(override, ZERO), item.price) if item.is_manual else item.rule
 
     @property
+    def all_overrides(self) -> typing.List[typing.Tuple[int, str, Decimal]]:
+        return [(*override, amount) for override, amount in self.overrides.items()]
+
+    @property
     def waiting_overrides(self) -> typing.List[typing.Tuple[int, str, Decimal]]:
         """Changed amounts of costs that cannot be counted now, e.g. while the leader is retyping the total."""
         counted = {(person.entry.pk, item.key) for person in self.people for item in person.items}
-        return [(*override, amount) for override, amount in self.overrides.items() if override not in counted]
+        return [override for override in self.all_overrides if override[:2] not in counted]
 
     # ---------- What it cost ----------
 
@@ -135,7 +141,7 @@ class Settlement:
             price = self.event.to_czk(base)
             person.items.append(Item(
                 key=ENTRY_FEE_KEY, kind=EntryCost.Kind.ENTRY_FEE, name=_('Startovné'), price=price,
-                rule=price - self.event.to_czk(base * share), reason=reason,
+                rule=price - self.event.to_czk(base * share), reason=reason, original_price=base,
             ))
             if surcharge:
                 price = self.event.to_czk(surcharge)
@@ -143,12 +149,14 @@ class Settlement:
                     key=LATE_FEE_KEY, kind=EntryCost.Kind.ENTRY_FEE, name=_('Pozdní přihláška'), price=price,
                     rule=price if self.event.is_relay else ZERO,
                     reason=_('Štafety hradí klub všem.') if self.event.is_relay else _('Navýšení platí každý sám.'),
+                    original_price=surcharge,
                 ))
 
         for service_id, service in Entry.aggregate_additional_services_by_id(entry.additional_services).items():
             person.items.append(Item(
                 key=f'service-{service_id}', kind=EntryCost.Kind.OTHER, name=service['name'],
                 price=self.event.to_czk(service['total_fee']), rule=ZERO, reason=_('Služby z ORISu si platí každý sám.'),
+                original_price=service['total_fee'],
             ))
 
         if entry.pk in self.notes:
@@ -163,7 +171,7 @@ class Settlement:
         people = [person for person in self.people if person.entry.pk in entry_ids]
         if not people:
             return
-        for person, price in zip(people, split_equally(cost.total, len(people))):
+        for person, price in zip(people, split_equally(cost.total_czk, len(people))):
             rule, reason = self._get_club_contribution(person.entry, cost, price)
             person.items.append(Item(
                 key=key, kind=cost.kind, name=str(cost), price=price, rule=min(rule, price), reason=reason, shared_cost=cost,
@@ -279,13 +287,17 @@ class Settlement:
         return sum((person.entry.fee + person.entry.additional_services_cost_sum for person in self.people), ZERO)
 
     @property
+    def oris_total_czk(self) -> Decimal:
+        return self.event.to_czk(self.oris_total)
+
+    @property
     def shared_cost_summaries(self) -> typing.Dict[str, dict]:
         summaries = {}
         for person in self.people:
             for item in person.items:
                 if not item.shared_cost:
                     continue
-                summary = summaries.setdefault(item.key, {'prices': [], 'club': ZERO, 'member': ZERO})
+                summary = summaries.setdefault(item.key, {'cost': item.shared_cost, 'prices': [], 'club': ZERO, 'member': ZERO})
                 summary['prices'].append(item.price)
                 summary['club'] += item.club
                 summary['member'] += item.member
@@ -293,6 +305,8 @@ class Settlement:
             key: {
                 'from': int(min(summary['prices'])), 'to': int(max(summary['prices'])),
                 'club': int(summary['club']), 'member': int(summary['member']),
+                # Converted from the currency of the race, the leader wants to see to what
+                **({'total': summary['cost'].total_czk} if summary['cost'].is_in_event_currency else {}),
             }
             for key, summary in summaries.items()
         }

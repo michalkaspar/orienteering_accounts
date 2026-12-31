@@ -12,7 +12,8 @@ def get_exchange_rate_to_czk(currency: str) -> Decimal:
 
     response = requests.get(
         'https://api.coinbase.com/v2/exchange-rates',
-        params={'currency': currency}
+        params={'currency': currency},
+        timeout=10,
     )
     response.raise_for_status()
 
@@ -22,4 +23,6 @@ def get_exchange_rate_to_czk(currency: str) -> Decimal:
     if czk_rate is None:
         raise ValueError(f'CZK rate not found for currency {currency}')
 
-    return Decimal(czk_rate)
+    rate = Decimal(czk_rate)
+    # The leader of a race sees the rate and may change it, so no more digits than banks use
+    return rate.quantize(Decimal('0.001') if rate >= 1 else Decimal('0.000001'))
