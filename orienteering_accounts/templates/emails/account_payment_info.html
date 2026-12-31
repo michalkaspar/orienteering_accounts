@@ -1,4 +1,4 @@
-{% extends "emails/base.html" %}
+{% extends "emails/base.html" %}{% load sections %}
 
 {% block body %}
 <h1>{% if is_reminder %}Připomínka: oddílové příspěvky{% else %}Oddílové příspěvky{% endif %} {{ season.year }}</h1>
@@ -17,7 +17,9 @@
 {% if season.info_url %}<p>Podrobnosti najdeš po přihlášení na našem <a href="{{ season.info_url }}">webu</a>.</p>
 {% endif %}
 <h2>Registrace na závody</h2>
-<p>Do závodní sezony tě zaregistrujeme, až příspěvky dorazí. Jedna sekce (typicky OB) je v ceně. {% if age <= 3 %}Další sekce jsou do 3 let zdarma.</p>
+<p>Do závodní sezony tě zaregistrujeme, až příspěvky dorazí.</p>
+{% section_plan account season as plan %}{% my_sections_url as sections_url %}{% if plan %}<p>{% if plan.sections %}{% if plan.is_chosen %}Podle tvého výběru to bude{% else %}Podle loňska to bude{% endif %} <strong>{{ plan.text }}</strong>. Chceš to jinak? Změň si to{% elif plan.is_chosen %}Podle tvého výběru tě do žádné sekce registrovat nebudeme. Chceš to jinak? Změň si to{% else %}Zatím nevíme, do které sekce tě máme zaregistrovat. Vyber si ji{% endif %} po přihlášení do <a href="{{ sections_url }}">klubového IS</a>.</p>
+{% endif %}<p>Jedna sekce (typicky OB) je v ceně. {% if age <= 3 %}Další sekce jsou do 3 let zdarma.</p>
 {% elif age <= 14 %}Každá další stojí {{ season.extra_section_fee_youth }} Kč a započítá se do dluhů.</p>
 {% else %}Každá další se započítá do dluhů:</p>
 <ul>

@@ -1,0 +1,32 @@
+{% load i18n account %}
+<h3 class="h4 mt-4">{{ title }} ({{ plans|length }})</h3>
+{% if plans %}
+<div class="table-responsive">
+<table class="table table-stack">
+    <thead>
+        <tr>
+            <th scope="col">{% trans "Jméno" %}</th>
+            <th scope="col">{% trans "Registrační číslo" %}</th>
+            <th scope="col">{% trans "Chce sekce" %}</th>
+            <th scope="col">{% trans "Už je v ORISu" %}</th>
+            <th scope="col">{% trans "Odkud to víme" %}</th>
+            <th scope="col" data-no-sort>{% trans "Upravit" %}</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for plan in plans %}
+        <tr>
+            <td class="strong"><a href="{% url 'accounts:detail' plan.account.pk %}">{{ plan.account.full_name_inv }}</a></td>
+            <td data-label="{% trans 'Registrační číslo' %}">{{ plan.account.registration_number }}</td>
+            <td data-label="{% trans 'Chce sekce' %}">{{ plan.text|default:"-" }}</td>
+            <td data-label="{% trans 'Už je v ORISu' %}">{{ plan.registered_text|default:"-" }}</td>
+            <td data-label="{% trans 'Odkud to víme' %}">{% if plan.is_chosen %}{% trans "vybral(a) si" %}{% elif plan.sections %}{% trans "podle loňska" %}{% else %}-{% endif %}</td>
+            <td>{% ifperm edit_account %}<a href="{% url 'sections:account' plan.account.pk %}">{% trans "Změnit sekce" %}<span class="visually-hidden">: {{ plan.account.full_name }}</span></a>{% endifperm %}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+{% else %}
+<p>{% trans "Nikdo." %}</p>
+{% endif %}
