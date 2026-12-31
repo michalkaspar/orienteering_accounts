@@ -109,14 +109,25 @@ class Entry(models.Model):
             }
         )
 
+        entry_amount = -event.to_czk(instance.fee_after_club_discount_future)
         if created:
             instance.transactions.create(
                 account=account,
-                amount=-event.to_czk(instance.fee_after_club_discount_future),
+                amount=entry_amount,
                 purpose=Transaction.TransactionPurpose.ENTRY,
                 author_name="System",
                 is_future=True
             )
+        else:
+            # The race entry may have been added, cancelled or changed since the last sync
+            entry_transaction = instance.transactions.filter(
+                purpose=Transaction.TransactionPurpose.ENTRY,
+                is_future=True,
+                author_name="System",
+            ).order_by('id').first()
+            if entry_transaction and entry_transaction.amount != entry_amount:
+                entry_transaction.amount = entry_amount
+                entry_transaction.save(update_fields=['amount'])
 
         new_services = additional_services or []
         old_by_id = cls.aggregate_additional_services_by_id(old_services)

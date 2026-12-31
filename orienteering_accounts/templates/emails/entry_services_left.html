@@ -1,0 +1,14 @@
+{% extends "emails/base.html" %}
+
+{% block body %}
+<h1>Zůstala ti objednaná služba</h1>
+<p>Ahoj,</p>
+<p>{{ account.full_name }} ({{ account.registration_number }}) už v ORISu nemá přihlášku na závod <strong>{{ event.name }} ({{ event.date|date:"j. n. Y" }})</strong>, ale zůstaly tam objednané doplňkové služby:</p>
+<ul>
+{% for service in services %}<li>{{ service.name }} ({{ service.price|floatformat:"-2g" }} Kč)</li>
+{% endfor %}</ul>
+<p>Pokud je nechceš, zruš je v ORISu. Jinak s nimi počítáme a zaplatíš je.</p>
+{% include "emails/includes/button.html" with url=event.oris_url label="Otevřít závod v ORISu" %}
+{% include "emails/includes/contact.html" %}
+{% include "emails/includes/signature.html" %}
+{% endblock %}
