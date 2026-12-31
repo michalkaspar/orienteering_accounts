@@ -42,7 +42,7 @@ DEFAULT_OPTIONS = {
 
 TRIP_QUESTIONS = [QuestionKind.CATEGORY, QuestionKind.TRANSPORT, QuestionKind.LODGING, QuestionKind.FOOD]
 DEFAULT_QUESTIONS = {
-    EventKind.TRAINING: [QuestionKind.CATEGORY],
+    EventKind.TRAINING: [QuestionKind.CATEGORY, QuestionKind.TRANSPORT],
     EventKind.TRIP: TRIP_QUESTIONS,
     EventKind.SOCIAL: [QuestionKind.PROGRAMME],
     EventKind.ORGANIZING: [QuestionKind.JOB, QuestionKind.FOOD],

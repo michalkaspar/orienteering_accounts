@@ -1,0 +1,80 @@
+{% extends "base.html" %}{% load i18n static %}
+
+{% block title %}{% trans "Doprava" %} - {{ trip.name }}{% endblock %}
+
+{% block scripts %}
+    {{ block.super }}
+    <script src="{% static 'js/transport.js' %}"></script>
+{% endblock %}
+
+{% block main_content %}
+    <h1>{{ trip.name }} - {% trans "Doprava" %}</h1>
+
+    {% if form.is_prefilled %}
+    <p class="notice">{% trans "Auta jsou předvyplněná podle toho, co lidé napsali do přihlášky. Zatím nic není uložené. Co nepotřebuješ, odeber, co chybí, přidej." %}</p>
+    {% endif %}
+    {% if form.vehicles.total_error_count %}
+    <div class="alert alert-danger" role="alert">{% trans "U některého vozidla něco chybí, podívej se na červené popisky." %}</div>
+    {% endif %}
+
+    <form method="post" id="transport-form">
+        {% csrf_token %}
+        <h2>{% trans "1. Čím se jede" %}</h2>
+        {{ form.vehicles.management_form }}
+        <div id="vehicles">{% for vehicle_form in form.vehicles %}{% include "transport/vehicle_form.html" with form=vehicle_form %}{% endfor %}</div>
+        <template id="vehicle-template">{% include "transport/vehicle_form.html" with form=form.vehicles.empty_form %}</template>
+        <div class="page-header__actions mb-4">
+            {% for kind, label, seats in kinds %}
+            <button type="button" class="btn btn-secondary" data-add-vehicle="{{ kind }}" data-label="{{ label }}" data-seats="{{ seats }}">+ {{ label }}</button>
+            {% endfor %}
+        </div>
+
+        <h2>{% trans "2. Kdo v čem pojede" %}</h2>
+        <p class="transport__status" id="transport-status" role="status"></p>
+        <div class="page-header__actions mb-3">
+            <button type="button" class="btn btn-secondary" id="transport-fill">{% trans "Rozdělit zbylé do volných míst" %}</button>
+        </div>
+        <p class="text-muted">{% trans "Rozdělí ty, kdo chtějí dopravu. Lidi se stejným e-mailem dá k sobě, pokud se vejdou. Kdo o dopravě nic nenapsal, toho zařaď ručně." %}</p>
+        <div class="table-responsive">
+        <table class="table table-stack" data-static>
+            <thead>
+            <tr>
+                <th scope="col">{% trans "Jméno" %}</th>
+                <th scope="col">{% trans "Kategorie" %}</th>
+                <th scope="col">{% trans "Co napsal(a)" %}</th>
+                <th scope="col">{% trans "Doprava" %}</th>
+            </tr>
+            </thead>
+            <tbody>
+            {% for person in form.people %}
+            <tr>
+                <td class="card-title strong" id="name-{{ person.pk }}">{{ person.name }}</td>
+                <td data-label="{% trans "Kategorie" %}">{{ person.category|default:"-" }}</td>
+                <td data-label="{% trans "Co napsal(a)" %}">{{ person.text|default:"-" }}{% if person.note.can_drive %} <span class="badge bg-success">{% trans "může řídit" %}</span>{% endif %}</td>
+                <td data-label="{% trans "Doprava" %}">
+                    <select class="form-select js-ride" name="{{ person.field_name }}" aria-labelledby="name-{{ person.pk }}"
+                            data-person="{{ person.pk }}" data-name="{{ person.name }}" data-choice="{{ person.choice }}"
+                            data-family="{{ person.family }}"{% if person.note.wants_transport %} data-wants{% endif %}>
+                        <option value="">{% trans "Nerozděleno" %}</option>
+                        <option value="{{ own_transport }}">{% trans "Jede po svém" %}</option>
+                    </select>
+                </td>
+            </tr>
+            {% empty %}
+            <tr><td class="empty" colspan="4">{% trans "Zatím není nikdo přihlášený." %}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+
+        <div class="page-header__actions">
+            <button type="submit" class="btn btn-success">{% trans "Uložit" %}</button>
+            <button type="submit" name="send" value="1" class="btn btn-secondary" id="transport-send">{% trans "Uložit a poslat lidem e-mail" %}</button>
+            <button type="button" class="btn btn-secondary" id="transport-copy">{% trans "Zkopírovat přehled" %}</button>
+        </div>
+        <p class="text-muted mt-2">{% trans "Přehled zkopíruješ třeba do skupiny na WhatsAppu." %} <span id="transport-copied" role="status"></span></p>
+    </form>
+{% endblock %}
+
+{% block right-sidebar %}
+{% endblock %}

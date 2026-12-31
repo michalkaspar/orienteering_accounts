@@ -43,7 +43,7 @@
         </div>
         <template id="cost-template">{% include "event/includes/shared_cost_form.html" with form=form.costs.empty_form %}</template>
         <div class="page-header__actions mb-4">
-            <button type="button" class="btn btn-secondary" data-add-cost="TRANSPORT">+ {% trans "Doprava" %}</button>
+            <button type="button" class="btn btn-secondary" data-add-cost="TRANSPORT" data-riders="{% for vehicle in event.vehicles.all %}{% for ride in vehicle.rides.all %}{{ ride.entry_id }} {% endfor %}{% endfor %}">+ {% trans "Doprava" %}</button>
             <button type="button" class="btn btn-secondary" data-add-cost="ACCOMMODATION">+ {% trans "Ubytování" %}</button>
             <button type="button" class="btn btn-secondary" data-add-cost="FOOD">+ {% trans "Strava" %}</button>
             <button type="button" class="btn btn-secondary" data-add-cost="OTHER">+ {% trans "Jiné" %}</button>

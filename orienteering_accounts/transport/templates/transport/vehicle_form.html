@@ -1,0 +1,16 @@
+{% load i18n %}
+<fieldset class="panel cost vehicle" data-vehicle="{{ form.prefix }}" data-kind="{{ form.kind.value }}">
+    <legend class="visually-hidden">{% trans "Vozidlo" %}</legend>
+    {{ form.id }}{{ form.kind }}
+    <div hidden>{% if form.DELETE %}{{ form.DELETE }}{% endif %}</div>
+    <div class="cost__fields">
+        {% for field in form.visible_fields %}{% if field.name != "DELETE" %}
+        <div class="cost__field {% if field.name == "driver" %}cost__field--medium vehicle__driver{% elif field.name == "departure" %}cost__field--text{% elif field.name == "guests" %}cost__field--wide{% endif %}">
+            <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.name == "seats" %}<span class="vehicle__with-driver"> {% trans "i s řidičem" %}</span>{% endif %}</label>{{ field }}
+            {% for error in field.errors %}<span class="u-color-danger">{{ error }}</span>{% endfor %}
+        </div>
+        {% endif %}{% endfor %}
+        <button type="button" class="btn btn-secondary cost__remove">{% trans "Odebrat" %}</button>
+    </div>
+    <p class="cost__summary vehicle__crew" aria-live="polite"></p>
+</fieldset>

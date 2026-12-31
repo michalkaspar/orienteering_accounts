@@ -7,6 +7,7 @@
         <h1>{{ club_event.name }}</h1>
         <div class="page-header__actions">
             <a class="btn btn-secondary" href="{{ club_event.get_absolute_url }}">{% trans "Jak to vidí člen" %}</a>
+            {% if club_event.asks_about_transport %}<a class="btn btn-secondary" href="{% url 'transport:club_event' club_event.pk %}">{% trans "Doprava" %}</a>{% endif %}
             <a class="btn btn-secondary" href="{% url 'club_events:edit' club_event.pk %}">{% trans "Upravit akci" %}</a>
             {% if not club_event.people %}
             <form method="post" action="{% url 'club_events:delete' club_event.pk %}" data-confirm="{% trans 'Opravdu akci smazat?' %}">{% csrf_token %}<button type="submit" class="btn btn-secondary">{% trans "Smazat" %}</button></form>

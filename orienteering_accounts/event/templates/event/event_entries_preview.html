@@ -3,6 +3,8 @@
 {% block main_content %}
     <h1>{{ event.name }} - {% trans "Přihlášky" %}</h1>
 
+    <div class="page-header__actions mb-3"><a class="btn btn-primary" href="{% url "transport:race" event.pk event.leader.leader_key %}">{% trans "Naplánovat dopravu" %}</a></div>
+
     {% include "event/includes/event_entries_table.html" with preview=True %}
 
     <label for="id_email_recipients">{% trans "Příjemci emailu:" %}</label>
