@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% load i18n %}
+
+{% block title %}{% trans "Registrace do sekcí" %}{% endblock %}
+
+{% block main_content %}
+    <h1>{% trans "Registrace do sekcí" %} {{ year }}</h1>
+    {% if not overview %}
+    <p class="notice" role="alert">{% trans "ORIS teď neposlal potřebné údaje. Zkuste to prosím později." %}</p>
+    {% else %}
+    <p>{% trans "Koho zaregistrovat v ORISu. Sekce si vybírá člen ve svém účtu. Dokud to neudělá, počítá se se stejnými jako loni. Kdo už v sekci v ORISu je, zhruba do hodiny ze seznamu zmizí." %}</p>
+
+    <h2>{% trans "Zaplaceno, zaregistrovat" %}</h2>
+    {% for section, plans in overview.to_register %}
+        {% include "sections/includes/plans.html" with title=section.label plans=plans %}
+    {% endfor %}
+
+    {% trans "Čeká se na platbu příspěvků" as unpaid %}{% include "sections/includes/plans.html" with title=unpaid plans=overview.unpaid %}
+    {% trans "Nevíme, kam zaregistrovat" as unknown %}{% include "sections/includes/plans.html" with title=unknown plans=overview.unknown %}
+    {% trans "Chtějí jen MTBO" as only_mtbo %}{% include "sections/includes/plans.html" with title=only_mtbo plans=overview.only_mtbo %}
+    {% endif %}
+{% endblock %}

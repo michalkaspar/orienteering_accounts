@@ -14,6 +14,9 @@
             {% if can_edit_personal_data %}
                 <a class="btn btn-secondary" href="{% url "accounts:personal_data" object.pk %}">{% trans "Osobní údaje" %}</a>
             {% endif %}
+            {% if object == request.user %}
+                <a class="btn btn-secondary" href="{% url "sections:mine" %}">{% trans "Registrace do sekcí" %}</a>
+            {% endif %}
             {% ifperm edit_account %}
                 <a class="btn btn-secondary" href="{% url "accounts:edit" object.pk %}">{% trans "Upravit" %}</a>
                 <a class="btn btn-secondary" href="{% url "accounts:password_change" object.pk %}">{% trans "Změna hesla" %}</a>

@@ -1,0 +1,38 @@
+{% extends "base.html" %}{% load i18n %}
+
+{% block title %}{% trans "Registrace do sekcí" %}{% endblock %}
+
+{% block main_content %}
+    <h1>{% trans "Registrace do sekcí" %} {{ year }}</h1>
+    {% if not available %}
+    <p class="notice" role="alert"><strong>{% trans "ORIS teď neodpovídá." %}</strong> {% trans "Zkus to za chvíli." %}</p>
+    {% else %}
+    <p>{% trans "Tady vybíráš, do kterých sekcí má klub člena na rok zaregistrovat. Zaregistrujeme ho, až zaplatí příspěvky." %}</p>
+    {% if not is_confirmed %}
+    <p class="notice">{% trans "Zatím to není potvrzené. Předvyplnili jsme to podle loňské registrace, zkontroluj to a ulož." %}</p>
+    {% endif %}
+
+    <form method="post">{% csrf_token %}
+        <div class="panel people">
+        {% for form in forms %}
+        <fieldset class="person">
+            <legend><h2>{{ form.plan.account.full_name }}</h2></legend>
+            <div class="chips">
+                {% for option in form.options %}
+                <label class="chip"><input type="checkbox" name="{{ form.prefix }}-sections" value="{{ option.section.value }}"{% if option.is_checked %} checked{% endif %}{% if option.is_registered %} disabled{% endif %}><span>{{ option.section.label }}{% if option.is_registered %} ({% trans "už zaregistrováno" %}){% endif %}</span></label>
+                {% endfor %}
+            </div>
+            {% if form.options.0.fee or form.options.2.fee %}
+            <p class="text-muted mt-2">{% trans "Jedna sekce je v ceně příspěvků. Každá další stojí:" %} OB {% trans "nebo" %} MTBO {{ form.options.0.fee }} Kč, LOB {% trans "nebo" %} Trail-O {{ form.options.2.fee }} Kč.{% if form.plan.extra_fee %} {% trans "Teď to vychází na" %} {{ form.plan.extra_fee }} Kč {% trans "navíc." %}{% endif %}</p>
+            {% endif %}
+        </fieldset>
+        {% endfor %}
+        </div>
+        <p class="text-muted">{% trans "Kdo nemá vybranou žádnou sekci, toho nezaregistrujeme a na závody se nepřihlásí." %}</p>
+        <button type="submit" class="btn btn-success">{% if is_confirmed %}{% trans "Uložit" %}{% else %}{% trans "Potvrdit" %}{% endif %}</button>
+        {% if not own %}<a class="btn btn-secondary" href="{% url 'sections:overview' %}">{% trans "Zpět" %}</a>{% endif %}
+    </form>
+    {% endif %}
+{% endblock %}
+
+{% block right-sidebar %}{% endblock %}

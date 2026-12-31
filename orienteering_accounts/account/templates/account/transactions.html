@@ -23,7 +23,8 @@
     </div>
     <p class="text-muted">{{ account.email }}</p>
     {% if request.user == account %}
-        <p><a class="btn btn-secondary" href="{% url "accounts:personal_data" account.pk %}">{% trans "Osobní údaje" %}</a></p>
+        <p><a class="btn btn-secondary" href="{% url "accounts:personal_data" account.pk %}">{% trans "Osobní údaje" %}</a>
+        <a class="btn btn-secondary" href="{% url "sections:mine" %}">{% trans "Registrace do sekcí" %}</a></p>
     {% endif %}
     
     {% include "account/includes/transactions.html" with preview=True %}

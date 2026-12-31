@@ -71,6 +71,7 @@ INSTALLED_APPS = [
     'orienteering_accounts',
     'orienteering_accounts.core',
     'orienteering_accounts.account',
+    'orienteering_accounts.sections',
     'orienteering_accounts.event',
     'orienteering_accounts.club_events',
     'orienteering_accounts.entry',
