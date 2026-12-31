@@ -33,6 +33,7 @@
                         <p class="is-signed">{% trans "Přihlášeno" %}{% if person.signup.summary %}: {{ person.signup.summary }}{% endif %}</p>
                         {% if person.signup.note %}<p class="text-muted">{% trans "Poznámka:" %} {{ person.signup.note }}</p>{% endif %}
                         {% if person.signup.team_text %}<p class="is-signed"><strong>{{ person.signup.team_text }}</strong></p>{% endif %}
+                        {% include "transport/member_ride.html" with vehicle=person.signup.ride.vehicle %}
                     {% else %}
                         <p class="text-muted">{% trans "Bez přihlášky" %}</p>
                     {% endif %}

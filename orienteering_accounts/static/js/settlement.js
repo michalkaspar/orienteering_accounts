@@ -78,7 +78,8 @@ document.addEventListener('DOMContentLoaded', function() {
         timer = window.setTimeout(recount, delay);
     }
 
-    function addCost(kind) {
+    /* Transport concerns those who sit in the vehicles, when the leader has planned them */
+    function addCost(kind, riders) {
         var index = Number(total.value);
         var holder = document.createElement('div');
         holder.innerHTML = document.getElementById('cost-template').innerHTML.replace(/__prefix__/g, index);
@@ -86,7 +87,7 @@ document.addEventListener('DOMContentLoaded', function() {
         costs.appendChild(cost);
         total.value = index + 1;
         field(cost, 'kind').value = kind;
-        cost.querySelectorAll('.chips input').forEach(function(input) { input.checked = true; });
+        cost.querySelectorAll('.chips input').forEach(function(input) { input.checked = !riders.length || riders.indexOf(input.value) >= 0; });
         showFields(cost);
         field(cost, 'name').focus();
         recountSoon(0);
@@ -96,7 +97,7 @@ document.addEventListener('DOMContentLoaded', function() {
         var button = event.target.closest('button');
         if (!button) return;
         if (button.dataset.addCost) {
-            addCost(button.dataset.addCost);
+            addCost(button.dataset.addCost, (button.dataset.riders || '').split(' ').filter(Boolean));
         } else if (button.classList.contains('cost__remove')) {
             var cost = button.closest('.cost');
             field(cost, 'DELETE').checked = true;

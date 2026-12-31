@@ -75,6 +75,7 @@ INSTALLED_APPS = [
     'orienteering_accounts.club_events',
     'orienteering_accounts.entry',
     'orienteering_accounts.sprint_relays',
+    'orienteering_accounts.transport',
     'anymail',
     "crispy_forms",
     "crispy_bootstrap5",

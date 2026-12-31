@@ -1,0 +1,2 @@
+{% load i18n %}{% if vehicle.is_announced %}<p><strong>{% trans "Doprava:" %} {{ vehicle.name }}{% if vehicle.departure %}, {% trans "odjezd" %} {{ vehicle.departure }}{% endif %}</strong><br>
+<span class="text-muted">{% if vehicle.driver %}{% trans "Řídí" %} {{ vehicle.driver.name }}. {% endif %}{% trans "Kdo jede:" %} {{ vehicle.crew_names|join:", " }}</span></p>{% endif %}

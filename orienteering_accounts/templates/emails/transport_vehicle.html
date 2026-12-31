@@ -1,0 +1,15 @@
+{% extends "emails/base.html" %}
+
+{% block body %}
+<h1>{{ trip.name }}: doprava</h1>
+<p>Ahoj,</p>
+<p>{{ trip.date|date:"j. n. Y" }} pojedeš takhle:</p>
+<p><strong>{{ vehicle.name }}</strong>
+{% if vehicle.departure %}<br>Odjezd: <strong>{{ vehicle.departure }}</strong>
+{% endif %}{% if not vehicle.is_bus %}<br>Řidič: {{ vehicle.driver.name|default:"zatím není určený" }}{% endif %}</p>
+<p>Kdo jede:</p>
+<ul>
+{% for name in vehicle.crew_names %}<li>{{ name }}</li>
+{% endfor %}</ul>
+{% if trip.leader %}<p>Nehodí se ti to? Napiš vedoucímu, je to {{ trip.leader.full_name }}{% if trip.leader.email %}, <a href="mailto:{{ trip.leader.email }}">{{ trip.leader.email }}</a>{% endif %}.</p>{% endif %}
+{% endblock %}

@@ -511,6 +511,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--skob-navy); }
 .cost__beds { display: flex; align-items: center; gap: 0.6rem; margin: 0.9rem 0 0; }
 .cost__beds input { width: 1.2rem; height: 1.2rem; flex: none; }
 .cost__summary { margin: 0.9rem 0 0; }
+.vehicle__driver { flex: 2 1 12rem; }
+.vehicle[data-kind="bus"] .vehicle__driver, .vehicle[data-kind="bus"] .vehicle__with-driver { display: none; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.9rem; }
 .chip input { position: absolute; opacity: 0; }

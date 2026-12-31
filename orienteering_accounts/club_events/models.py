@@ -110,6 +110,10 @@ class ClubEvent(BaseModel):
         order = QuestionKind.values
         return sorted(self.questions.all(), key=lambda question: order.index(question.kind))
 
+    @property
+    def asks_about_transport(self) -> bool:
+        return any(question.kind == QuestionKind.TRANSPORT for question in self.ordered_questions)
+
     def is_managed_by(self, account: Account) -> bool:
         """Personal data of the people who signed up are only for these accounts."""
         return self.leader_id == account.pk or has_any_permission(account, perms.club_event_manage_all_perms)
