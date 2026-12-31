@@ -464,7 +464,16 @@ class Event(models.Model):
 
     @property
     def racing_entries(self):
-        return self.entries.filter(services_only=False)
+        return self.entries.filter(services_only=False).order_by('account__last_name', 'account__first_name', 'pk')
+
+    @property
+    def entries_email_recipients(self) -> typing.List[str]:
+        """Both addresses of everybody who is entered, those shared by a family only once."""
+        recipients = {}
+        for entry in self.racing_entries.select_related('account'):
+            for email in filter(None, entry.account.email_recipients):
+                recipients.setdefault(email.lower(), email)
+        return list(recipients.values())
 
     @cached_property
     def results(self) -> typing.Dict[str, Result]:

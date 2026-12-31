@@ -1,4 +1,4 @@
-{% load i18n %}
+{% load i18n core %}
 
 <div class="table-responsive">
 <table class="table table-stack">
@@ -9,16 +9,18 @@
           <th scope="col">{% trans "Kategorie" %}</th>
           <th scope="col" class="num">{% trans "Vklad" %}</th>
           <th scope="col">{% trans "Klubová poznámka" %}</th>
+          <th scope="col">{% trans "Přihlášeno" %}</th>
         </tr>
       </thead>
       <tbody>
         {% for entry in event.racing_entries %}
         <tr>
           <td class="strong">{% if preview %}{{ entry.account }}{% else %}<a href="{% url 'accounts:detail' entry.account.id %}">{{ entry.account }}</a>{% endif %}</td>
-          <td>{{ entry.account.email|default:"-" }}</td>
+          <td>{{ entry.account.email|default:"-" }}{% if entry.account.email2 %}<br>{{ entry.account.email2 }}{% endif %}</td>
           <td>{{ entry.category_name }}</td>
           <td class="num">{{ entry.fee }}{% if event.currency != "CZK" %} {{ event.currency }}{% endif %}</td>
           <td>{{ entry.oris_club_note|default:"-" }}</td>
+          <td class="date">{{ entry.oris_created|format_datetime }}</td>
         </tr>
         {% endfor %}
       </tbody>
