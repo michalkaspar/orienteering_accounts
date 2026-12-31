@@ -566,7 +566,7 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
     ) -> typing.List["Transaction"]:
         from orienteering_accounts.entry.models import EntryCost
 
-        qs = self.transactions.order_by("-created")
+        qs = self.transactions.select_related("origin_entry__event").order_by("-created")
 
         if filters:
             qs = qs.filter(filters)
@@ -596,6 +596,8 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
             transaction.other_debts = other_debts_by_origin_entry_id.get(
                 transaction.origin_entry_id, []
             )
+            if transaction.is_waiting_stage_for_free and not transaction.other_debts:
+                continue
             transaction.costs = (
                 costs_by_entry_id.get(transaction.origin_entry_id, [])
                 if transaction.is_entry and not transaction.is_future else []
@@ -1245,6 +1247,17 @@ class Transaction(BaseModel):
         return reverse("accounts:detail", args=[self.account.pk])
 
     @property
+    def is_waiting_stage_for_free(self) -> bool:
+        """
+        ORIS has an entry for the whole multi-stage race and one for every stage. Only the whole race is billed,
+        so the stages would wait for their bills forever.
+        """
+        return (
+            self.is_future and self.is_entry and not self.amount
+            and self.origin_entry is not None and self.origin_entry.event.is_stage
+        )
+
+    @property
     def is_event(self):
         return self.purpose in [
             self.TransactionPurpose.ENTRY,
@@ -1316,6 +1329,19 @@ class BankTransaction(BaseModel):
     receiver_note = models.TextField(
         verbose_name=_("Poznámka pro příjemce"), blank=True, default=""
     )
+
+    @property
+    def _details(self) -> dict:
+        return ((self.transaction_data or {}).get("entryDetails") or {}).get("transactionDetails") or {}
+
+    @property
+    def variable_symbol(self) -> str:
+        remittance = self._details.get("remittanceInformation") or {}
+        return (remittance.get("creditorReferenceInformation") or {}).get("variable") or ""
+
+    @property
+    def counterparty(self) -> dict:
+        return (self._details.get("relatedParties") or {}).get("counterParty") or {}
 
     @property
     def is_assignable(self) -> bool:

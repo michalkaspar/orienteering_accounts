@@ -14,6 +14,11 @@
             <label class="form-label" for="{{ form.total.id_for_label }}">{{ form.total.label }}</label>{{ form.total }}
             {% for error in form.total.errors %}<span class="u-color-danger">{{ error }}</span>{% endfor %}
         </div>
+        {% if form.is_in_event_currency %}
+        <div class="cost__field cost__field--small">
+            <label class="form-label" for="{{ form.is_in_event_currency.id_for_label }}">{{ form.is_in_event_currency.label }}</label>{{ form.is_in_event_currency }}
+        </div>
+        {% endif %}
         <div class="cost__field cost__field--medium" data-not-for="FOOD">
             <label class="form-label" for="{{ form.contribution.id_for_label }}">{{ form.contribution.label }}</label>{{ form.contribution }}
         </div>

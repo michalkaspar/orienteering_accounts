@@ -217,7 +217,7 @@ class RulesTestCase(SettlementTestCase):
         self.assertEqual(Entry.objects.get().debt, Decimal(60))
 
 
-class PageTestCase(SettlementTestCase):
+class BasePageTestCase(SettlementTestCase):
 
     def setUp(self):
         super().setUp()
@@ -253,6 +253,9 @@ class PageTestCase(SettlementTestCase):
 
     def amounts(self, entry):
         return {(t.purpose, t.note): int(t.amount) for t in entry.transactions.all()}
+
+
+class PageTestCase(BasePageTestCase):
 
     def test_closing_charges_only_the_part_of_the_member(self):
         future_ids = set(self.adult.transactions.values_list('pk', flat=True))
@@ -317,6 +320,17 @@ class PageTestCase(SettlementTestCase):
         self.assertInHTML(f'<input type="hidden" name="{name}" value="100">', people)
         summary = self.client.post(self.url + '?preview=1', self.data(self.BUS, **{name: '100'})).json()['costs']['costs-0']
         self.assertEqual(summary['club'], 350)
+
+    def test_warning_when_oris_wants_another_amount(self):
+        warning = 'ale ORIS po klubu chce'
+        for total, is_different in ((550, False), (600, True)):
+            # What is left to pay does not matter, it is zero after the organizer confirms the payment
+            self.get_club_event_balance.return_value = SimpleNamespace(total=Decimal(total), to_be_paid=Decimal(0), currency='CZK')
+            self.assertEqual(warning in self.client.get(self.url).content.decode(), is_different)
+
+        Event.objects.update(oris_id=50)
+        self.make_entry(event=self.make_event(oris_id=51, oris_multi_parent_id=50), fee=50)
+        self.assertNotContains(self.client.get(self.url), warning)
 
     def test_race_without_entries(self):
         self.event.entries.all().delete()

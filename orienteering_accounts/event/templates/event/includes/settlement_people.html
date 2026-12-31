@@ -1,4 +1,9 @@
 {% load i18n %}
+{% if event.is_exchange_rate_missing %}
+<p class="alert alert-warning" role="alert">{% trans "Částky uvidíš, až nahoře doplníš kurz." %}</p>
+{% for person in settlement.people %}<input type="hidden" name="note__{{ person.entry.pk }}" value="{{ person.note }}">{% endfor %}
+{% for entry_id, key, amount in settlement.all_overrides %}<input type="hidden" name="club__{{ entry_id }}__{{ key }}" value="{{ amount|floatformat:"0" }}">{% endfor %}
+{% else %}
 <div class="table-responsive">
 <table class="table table-stack settlement" data-static>
     <thead>
@@ -31,7 +36,7 @@
             <div class="tx-details">
                 {% for item in person.items %}
                 <div class="settlement__item">
-                    <div><strong>{{ item.name }}</strong> <span class="text-nowrap">{{ item.price|floatformat:"0g" }} Kč</span></div>
+                    <div><strong>{{ item.name }}</strong> <span class="text-nowrap">{% if event.is_in_foreign_currency and item.original_price is not None %}{{ item.original_price|floatformat:"-2g" }} {{ event.currency }} = {% endif %}{{ item.price|floatformat:"0g" }} Kč</span></div>
                     {% if item.is_editable %}
                     <label>{% trans "Klub Kč" %}
                         <input class="form-control" type="number" min="0" max="{{ item.price|floatformat:"0" }}" step="1"
@@ -69,3 +74,4 @@
 </div>
 <p class="settlement__total">{% trans "Celkem" %} <strong>{{ settlement.price|floatformat:"0g" }} Kč</strong> = {% trans "klub" %} <strong class="amount--plus">{{ settlement.club|floatformat:"0g" }} Kč</strong> + {% trans "členové" %} <strong>{{ settlement.member|floatformat:"0g" }} Kč</strong></p>
 {% for entry_id, key, amount in settlement.waiting_overrides %}<input type="hidden" name="club__{{ entry_id }}__{{ key }}" value="{{ amount|floatformat:"0" }}">{% endfor %}
+{% endif %}

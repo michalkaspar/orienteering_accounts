@@ -296,6 +296,13 @@ REFRESH_EVENTS_BEFORE_DAYS = 14
 ORIS_EVENT_LIST_WINDOW_DAYS_AHEAD = 210
 ORIS_ENTRIES_RECONCILE_HOURS = 24
 
+# What the club owes to the organizers: how old it may be, how long after the race it still changes,
+# how far back it is downloaded at first and for how many races in one run
+ORIS_BALANCE_REFRESH_HOURS = 24
+ORIS_BALANCE_REFRESH_DAYS_AFTER = 60
+ORIS_BALANCE_HISTORY_DAYS = 365
+ORIS_BALANCE_EVENTS_PER_RUN = 10
+
 TEMPLATE_DATETIME_FORMAT = '%d.%m.%Y %H:%M'
 TEMPLATE_DATE_FORMAT = '%d.%m.%Y'
 
