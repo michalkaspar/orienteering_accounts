@@ -589,10 +589,19 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
 
         transactions = []
 
-        for transaction in qs.exclude(
-            purpose=Transaction.TransactionPurpose.ENTRY_OTHER,
-            origin_entry__isnull=False,
-        ):
+        # The other costs are shown inside the row of the entry fee. When the entry is from another year
+        # than its transport or accommodation, that row is not in this list and they need their own.
+        entry_ids_with_row = set(
+            qs.filter(purpose=Transaction.TransactionPurpose.ENTRY).values_list("origin_entry_id", flat=True)
+        )
+
+        for transaction in qs.select_related("origin_entry__event"):
+            if transaction.purpose == Transaction.TransactionPurpose.ENTRY_OTHER and transaction.origin_entry_id:
+                if transaction.origin_entry_id not in entry_ids_with_row:
+                    transaction.other_debts, transaction.costs = [], []
+                    transactions.append(transaction)
+                continue
+
             transaction.other_debts = other_debts_by_origin_entry_id.get(
                 transaction.origin_entry_id, []
             )
@@ -637,6 +646,8 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
 
     @property
     def debts_payment_qr_url(self):
+        if not self.debts_payment_amount:
+            return self.debts_payment_qr_url_no_amount
         return f"https://api.paylibo.com/paylibo/generator/czech/image?accountNumber={settings.CLUB_BANK_ACCOUNT_NUMBER}&bankCode={settings.CLUB_BANK_CODE}&amount={self.debts_payment_amount}&currency=CZK&message={self.debts_payment_message}&size=200&vs={self.debts_variable_symbol}"
 
     @property

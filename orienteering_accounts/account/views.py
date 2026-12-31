@@ -377,6 +377,8 @@ class TransactionCreate(LoginRequiredMixin, PermissionsRequiredMixin, CreateView
         form = super(TransactionCreate, self).get_form(*args, **kwargs)
         form.fields['account'].widget = forms.HiddenInput()
         form.fields['account'].required = False
+        # Archived members too, e.g. to give the rest of their credit back
+        form.fields['account'].queryset = Account.all_objects.filter(pk=self.kwargs['pk'])
         return form
 
     def get_initial(self):
@@ -387,7 +389,7 @@ class TransactionCreate(LoginRequiredMixin, PermissionsRequiredMixin, CreateView
         return initial
 
     def get_account(self):
-        return get_object_or_404(Account, id=self.kwargs['pk'])
+        return get_object_or_404(Account.all_objects, id=self.kwargs['pk'])
 
     def get_context_data(self, **kwargs):
         context_data = super().get_context_data(**kwargs)
