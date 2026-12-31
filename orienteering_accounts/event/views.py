@@ -19,6 +19,7 @@ from orienteering_accounts.account.models import Account
 from orienteering_accounts.event.filters import EventFilter
 from orienteering_accounts.event.forms import EventForm, LeaderRuleFormSet, SettlementForm
 from orienteering_accounts.event.models import Event, EventLeaderRule
+from orienteering_accounts.event.payments import get_fees_billed_together
 from orienteering_accounts.event.settlement import Settlement
 from orienteering_accounts.account import perms
 from orienteering_accounts.core.mixins import PermissionsRequiredMixin, has_any_permission
@@ -147,11 +148,16 @@ class EventBills(View):
 
     def _render(self, form: SettlementForm):
         settlement = form.get_settlement()
+        event_balance = self._get_event_balance(settlement)
         return render(self.request, 'event/event_bills.html', {
             'event': self.event,
             'form': form,
             'settlement': settlement,
-            'event_balance': self._get_event_balance(settlement),
+            'event_balance': event_balance,
+            'event_balance_czk': (
+                self.event.to_czk(event_balance.total)
+                if event_balance and event_balance.currency == self.event.currency else None
+            ),
         })
 
     def _get_event_balance(self, settlement: Settlement):
@@ -162,11 +168,19 @@ class EventBills(View):
             balance = ORISClient.get_club_event_balance(self.event.oris_id)
         except (requests.RequestException, ORISRateLimitExceeded):
             return None
-        return balance if balance and abs(settlement.oris_total - balance.to_be_paid) > 1 else None
+        if not balance:
+            return None
+        others = get_fees_billed_together(self.event)
+        if others is None:
+            return None
+        settlement.oris_total_others = others
+        return balance if abs(settlement.oris_total - balance.total) > 1 else None
 
     def get(self, request, pk, key):
         if 'without_results' not in request.GET and self.event.is_waiting_for_results:
             return render(request, 'event/event_bills_no_results.html', {'event': self.event})
+        if self.event.is_exchange_rate_missing:
+            self.event._update_exchange_rate()
         return self._render(SettlementForm(self.event))
 
     def post(self, request, pk, key):

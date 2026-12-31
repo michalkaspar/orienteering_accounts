@@ -1,0 +1,15 @@
+{% load i18n core %}<div class="pay">
+    <div>
+        <h2 class="h5">{% trans "Údaje pro platbu" %}</h2>
+        <dl class="pay__list">
+            {% include "event/includes/pay_item.html" with label=_("Účet") value=debt.event.entry_bank_account copy=debt.event.entry_bank_account %}
+            {% include "event/includes/pay_item.html" with label=_("Částka") value=debt.to_pay|floatformat:"-2g" unit=debt.currency copy=debt.to_pay|floatformat:"-2" %}
+            {% include "event/includes/pay_item.html" with label=_("Variabilní symbol") value=debt.variable_symbol copy=debt.variable_symbol %}
+            {% include "event/includes/pay_item.html" with label=_("Zpráva pro příjemce") value=debt.message copy=debt.message %}
+        </dl>
+        <p class="text-muted">{% blocktrans with when=debt.synced_at|format_datetime %}Podle ORISu k {{ when }}. Přihlášky se od té doby mohly změnit.{% endblocktrans %}
+            <a href="https://oris.orientacnisporty.cz/PrehledVkladu?id={{ debt.event.oris_id }}#{{ club_id }}">{% trans "Přehled vkladů v ORISu" %}</a></p>
+    </div>
+    {% if debt.qr_url %}<img class="pay__qr" loading="lazy" width="200" height="200" src="{{ debt.qr_url }}" alt="{% trans "QR platba" %}">
+    {% elif not debt.event.is_in_foreign_currency %}<p class="text-muted">{% trans "QR kód nejde vytvořit, v ORISu není číslo účtu ve tvaru 123456/0100." %}</p>{% endif %}
+</div>

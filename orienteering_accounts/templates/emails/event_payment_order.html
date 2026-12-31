@@ -1,0 +1,27 @@
+{% extends "emails/base.html" %}
+{% load event core %}
+
+{% block body %}
+<h1>Platba za závod</h1>
+<p id="note" style="white-space:pre-line;">{{ note }}</p>
+<table class="table">
+<tr><td>Závod: </td><td><strong>{% for race in debt.events %}{{ race.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</strong> ({{ debt.event.date|date:"j. n. Y" }})</td></tr>
+<tr><td>Částka k {{ debt.synced_at|date:"j. n. Y H:i" }}: </td><td><strong>{{ debt.to_pay|floatformat:"-2g" }} {{ debt.currency }}</strong></td></tr>
+<tr><td>Číslo účtu: </td><td><strong>{{ debt.event.entry_bank_account|default:"-" }}</strong></td></tr>
+<tr><td>Variabilní symbol: </td><td><strong>{{ debt.variable_symbol|default:"-" }}</strong></td></tr>
+<tr><td>Zpráva pro příjemce: </td><td>{{ debt.message }}</td></tr>
+<tr><td>Místo konání: </td><td>{{ debt.event.venue }}</td></tr>
+<tr><td>Region: </td><td>{{ debt.event.region }}</td></tr>
+<tr><td>Pořadatel: </td><td>{{ debt.event.organizer_1.name }}</td></tr>
+</table>
+<p>Přihlášky se ještě můžou změnit a částka s nimi. Než platbu odešleš, otevři si tu aktuální:</p>
+{% include "emails/includes/button.html" with url=details_url label="Aktuální částka a QR kód" %}
+{% get_bulletin_url debt.event as bulletin_url %}{% url "events:entries" debt.event.id as path %}{% project_url path as entries_link %}
+<ul>
+<li><a href="https://oris.orientacnisporty.cz/Zavod?id={{ debt.event.oris_id }}">Závod v ORISu</a></li>
+{% if bulletin_url %}<li><a href="{{ bulletin_url }}">Rozpis</a></li>
+{% endif %}<li><a href="https://oris.orientacnisporty.cz/PrehledVkladu?id={{ debt.event.oris_id }}#{{ club_id }}">Přehled vkladů</a></li>
+<li><a href="https://oris.orientacnisporty.cz/PrehledPrihlasenych?id={{ debt.event.oris_id }}&amp;club={{ club_id }}">Přihlášky v ORISu</a></li>
+<li><a href="{{ entries_link }}">Přihlášky v ISu</a></li>
+</ul>
+{% endblock %}

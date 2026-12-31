@@ -38,7 +38,8 @@ def send_email(recipient_list: list,
               subject: str,
               html_content: str,
               cc_list: list = [],
-              bcc_list: list = []):
+              bcc_list: list = [],
+              reply_to: list = None):
     """
     Sends email with subject, html_content, plain_content to recipient_list, cc_list and bcc_list.
     If settings EMAIL_DEBUG is True, recipient_list is overridden by EMAIL_DEBUG_LIST in settings.
@@ -55,7 +56,8 @@ def send_email(recipient_list: list,
         from_email=settings.DEFAULT_FROM_EMAIL,
         to=recipient_list,
         cc=cc_list,
-        bcc=bcc_list
+        bcc=bcc_list,
+        reply_to=reply_to
     )
     if html_content:
         msg.attach_alternative(html_content, "text/html")

@@ -492,12 +492,26 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--skob-navy); }
 
 /* ---------- Settlement of a race ---------- */
 
+.payment-form { display: flex; gap: 0.5rem; }
+.payment-form .form-control { width: 7.5rem; }
+.pay { display: flex; flex-wrap: wrap; gap: 1rem 3rem; align-items: flex-start; }
+.pay__list { display: grid; grid-template-columns: auto 1fr; gap: 0.5rem 1.5rem; align-items: center; }
+.pay__list dt { font-weight: 400; }
+.pay__list dd { margin: 0; }
+.pay__qr { background: #fff; }
+
 .support { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
 .support__item { flex: 1 1 20rem; }
 .support__item--club { border-top: 3px solid var(--skob-yellow); }
 .support__item--club .balance__amount { color: var(--skob-plus); }
 .support__kinds { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; margin: 0.5rem 0 0; }
 .settlement-costs.table > thead th { background: none; }
+
+.currency { border-left: 6px solid var(--skob-yellow); }
+.currency__title { margin: 0 0 0.6rem; color: var(--skob-navy); font-size: 1.15rem; font-weight: 700; }
+.currency__rate { display: flex; align-items: center; gap: 0.6rem; font-weight: 600; }
+.currency__rate .form-control { width: 8rem; }
+.currency__text { margin: 0.6rem 0 0; }
 
 .cost { min-width: 0; }
 .cost [hidden], .cost[hidden] { display: none !important; }

@@ -1,0 +1,42 @@
+{% extends "base.html" %}{% load i18n core %}
+
+{% block main_content %}
+    <div class="page-header">
+        <h1>{% trans "Přiřadit platbu" %}</h1>
+        <div class="page-header__actions"><a class="btn btn-secondary" href="{% url "events:payments" %}">{% trans "Zpět na platby" %}</a></div>
+    </div>
+    <div class="panel">
+        <p class="mb-1"><strong>{% for event in debt.events %}{{ event.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</strong>, {{ debt.event.date|format_date }}</p>
+        <p class="mb-0">{% trans "Máme zaplatit" %} <strong>{{ debt.total|floatformat:"-2g" }} Kč</strong>, {% trans "přiřazeno" %} <strong>{{ debt.sent|floatformat:"-2g" }} Kč</strong>, {% trans "variabilní symbol" %} {{ debt.variable_symbol|default:"-" }}, {% trans "účet" %} {{ debt.event.entry_bank_account|default:"-" }}</p>
+    </div>
+    {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+    <p class="text-muted">{% trans "Nejpodobnější částky jsou nahoře. Když jedna platba patří k více závodům, zadej tu jen část pro tenhle." %}</p>
+
+    <div class="table-responsive">
+    <table class="table table-stack">
+        <thead><tr>
+            <th scope="col">{% trans "Odesláno" %}</th><th scope="col">{% trans "Komu" %}</th>
+            <th scope="col">{% trans "Variabilní symbol" %}</th><th scope="col">{% trans "Poznámka" %}</th>
+            <th scope="col" class="num">{% trans "Zbývá z platby" %}</th><th scope="col" data-no-sort>{% trans "Přiřadit" %}</th>
+        </tr></thead>
+        <tbody>
+        {% for choice in choices %}{% with bank=choice.transaction %}
+        <tr>
+            <td class="card-title">{{ bank.date|format_date }}</td>
+            <td>{% include "event/includes/counterparty.html" with bank=bank %}</td>
+            <td>{{ bank.variable_symbol|default:"-" }}</td>
+            <td>{{ bank.receiver_note|default:"-" }}</td>
+            <td class="num">{{ choice.free|floatformat:"-2g" }} Kč</td>
+            <td><form class="payment-form" method="post">{% csrf_token %}
+                <input type="hidden" name="bank_transaction" value="{{ bank.pk|stringformat:"d" }}">
+                <input class="form-control" type="number" name="amount" min="0.01" max="{{ choice.free|stringformat:"s" }}" step="0.01" value="{{ choice.suggested|stringformat:"s" }}" aria-label="{% trans "Částka" %}">
+                <button class="btn btn-primary btn-sm">{% trans "Přiřadit" %}</button>
+            </form></td>
+        </tr>
+        {% endwith %}{% empty %}
+        <tr><td class="empty" colspan="100">{% trans "V okolí závodu není žádná volná odchozí platba." %}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+{% endblock main_content %}

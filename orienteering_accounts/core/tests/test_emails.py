@@ -43,7 +43,7 @@ class EmailsTestCase(TestCase):
         rendered = {
             'event_payment_info': {
                 'event': self.event, 'club_id': '1',
-                'event_balance': SimpleNamespace(to_be_paid=Decimal(1200), currency='CZK', payment_vs='77'),
+                'amount': Decimal(1200), 'currency': 'CZK', 'variable_symbol': '77', 'has_treasurer': True,
             },
             'event_leader_assigned': leader, 'event_entries': leader, 'event_debts': leader,
             'membership_season_created': {'season': season},

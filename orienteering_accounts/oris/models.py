@@ -121,6 +121,7 @@ class Event(BaseModel):
     oris_club_service_entry_count: typing.Optional[int] = Field(alias='ClubServiceEntryCount')
     oris_club_service_entry_last_modified_timestamp: typing.Optional[int] = Field(alias='ClubServiceEntryLastModifiedTimeStamp')
     oris_parent_id: typing.Optional[int] = Field(alias='ParentID')
+    oris_multi_parent_id: typing.Optional[int] = Field(alias='ParentMultiID')
     status: typing.Optional[str] = Field(alias='Status', default='')
     ob_postupy: typing.Optional[str] = Field(alias='OBPostupy')
     categories_data: typing.Any = Field(alias='Classes', default={})
@@ -206,7 +207,9 @@ class Result(BaseModel):
 
 
 class EventBalance(BaseModel):
-    to_be_paid: Decimal = Field(alias='ToBePaid')
+    to_be_paid: Decimal = Field(alias='ToBePaid')  # what is left, without the payments confirmed by the organizer
+    total: Decimal = Field(alias='FeeTotal')
+    paid: Decimal = Field(alias='Paid', default=Decimal(0))
     payment_vs: typing.Optional[str] = Field(alias='PaymentVS')
     currency: str
 

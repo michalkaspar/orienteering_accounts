@@ -296,6 +296,13 @@ REFRESH_EVENTS_BEFORE_DAYS = 14
 ORIS_EVENT_LIST_WINDOW_DAYS_AHEAD = 210
 ORIS_ENTRIES_RECONCILE_HOURS = 24
 
+# What the club owes to the organizers: how old it may be, how long after the race it still changes,
+# how far back it is downloaded at first and for how many races in one run
+ORIS_BALANCE_REFRESH_HOURS = 24
+ORIS_BALANCE_REFRESH_DAYS_AFTER = 60
+ORIS_BALANCE_HISTORY_DAYS = 365
+ORIS_BALANCE_EVENTS_PER_RUN = 10
+
 TEMPLATE_DATETIME_FORMAT = '%d.%m.%Y %H:%M'
 TEMPLATE_DATE_FORMAT = '%d.%m.%Y'
 
@@ -318,6 +325,10 @@ OAUTH2_PROVIDER = {
 }
 
 EVENT_PAYMENT_EMAILS_SEND_TO = config('PROJECT_EVENT_PAYMENT_EMAILS_SEND_TO', default='', cast=Csv())
+# Who pays the races, gets the order after it is checked by EVENT_PAYMENT_EMAILS_SEND_TO
+EVENT_PAYMENT_TREASURER_EMAILS = config('PROJECT_EVENT_PAYMENT_TREASURER_EMAILS', default='', cast=Csv())
+EVENT_PAYMENT_REMINDER_DAYS = 2
+EVENT_PAYMENT_REMINDER_DAYS_AFTER_RACE = 14
 ACCOUNT_CREATED_EMAILS_SEND_TO = config('PROJECT_ACCOUNT_CREATED_EMAILS_SEND_TO', default='', cast=Csv())
 MEMBERSHIP_CHECK_SEND_TO = (
     config('PROJECT_MEMBERSHIP_CHECK_SEND_TO', default='', cast=Csv()) or ACCOUNT_CREATED_EMAILS_SEND_TO
@@ -343,6 +354,7 @@ ORIS_LEVELS_WITHOUT_CLUB_CONTRIBUTION = [6, 13, 18]  # other races, winter leagu
 # Levels that decide how the club contributes, the rest are other official races
 ORIS_LEVELS_CHAMPIONSHIP = [1]
 ORIS_LEVELS_A = [2, 7, 8]  # A ranking, Czech relay cup, Czech cup
+ORIS_LEVELS_NATIONAL = [1, 2, 7, 8, 9]  # championship, A ranking, Czech cups, league of clubs
 ORIS_LEVELS_MULTI_STAGE = [5, 16]
 # Championships where the club contributes to accommodation: long, middle, sprint, relays, sprint relays, knock-out sprint
 ORIS_CHAMPIONSHIP_DISCIPLINES_WITH_ACCOMMODATION = [1, 2, 3, 5, 15, 16]

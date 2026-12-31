@@ -1,0 +1,94 @@
+{% extends "base.html" %}{% load i18n core %}
+
+{% block main_content %}
+    <div class="page-header">
+        <h1>{% trans "Platby pořadatelům" %}</h1>
+        <div class="page-header__actions">
+            {% if only_unsolved %}
+            <a class="btn btn-secondary" href="?{% if year %}year={{ year }}{% endif %}">{% trans "Zobrazit všechny" %}</a>
+            {% else %}
+            <a class="btn btn-primary" href="?{% if year %}year={{ year }}&amp;{% endif %}unsolved=1">{% trans "Jen nevyřešené" %} ({{ unsolved_count }})</a>
+            {% endif %}
+            {% if year %}<a class="btn btn-secondary" href="?">{% trans "Poslední rok" %}</a>{% endif %}
+            {% for other_year in years %}{% if other_year != year %}<a class="btn btn-secondary" href="?year={{ other_year }}">{{ other_year }}</a>{% endif %}{% endfor %}
+        </div>
+    </div>
+    <p class="text-muted">{% trans "Kolik má klub zaplatit, říká ORIS. Odeslané platby jsou z korunového účtu klubu, u závodů v cizí měně platí, co pořadatel potvrdil v ORISu." %}</p>
+
+    <div class="table-responsive">
+    <table class="table table-stack tx-table">
+        <thead>
+        <tr>
+            <th scope="col" data-no-sort><span class="visually-hidden">{% trans "Podrobnosti" %}</span></th>
+            <th scope="col">{% trans "Závod" %}</th>
+            <th scope="col">{% trans "Datum" %}</th>
+            <th scope="col">{% trans "Pořadatel" %}</th>
+            <th scope="col" class="num">{% trans "Máme zaplatit" %}</th>
+            <th scope="col" class="num">{% trans "Odeslali jsme" %}</th>
+            <th scope="col" class="num">{% trans "Potvrzeno v ORISu" %}</th>
+            <th scope="col">{% trans "Stav" %}</th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for debt in debts %}
+        <tr>
+            <td class="tx-icon-cell"><button type="button" class="tx-expand-icon collapsed" data-bs-toggle="collapse" data-bs-target="#debt-{{ debt.event.pk }}" aria-controls="debt-{{ debt.event.pk }}" aria-expanded="false" aria-label="{% trans "Podrobnosti" %}"></button></td>
+            <td class="card-title">{% for event in debt.events %}<a class="d-block" href="{% url "events:detail" event.pk %}">{{ event.name }}</a>{% endfor %}</td>
+            <td class="date">{{ debt.event.date|format_date }}</td>
+            <td>{{ debt.event.organizer_1.abbr }}</td>
+            <td class="num strong">{{ debt.total|floatformat:"-2g" }} {{ debt.currency }}</td>
+            <td class="num">{% if debt.payments %}{{ debt.sent|floatformat:"-2g" }} Kč{% else %}–{% endif %}</td>
+            <td class="num">{% if debt.confirmed %}{{ debt.confirmed|floatformat:"-2g" }} {{ debt.currency }}{% else %}–{% endif %}</td>
+            <td><span class="badge {% if debt.is_solved %}bg-success{% else %}bg-danger{% endif %}">{{ debt.state_label }}</span></td>
+        </tr>
+        <tr class="tx-details-row">
+            <td colspan="100"><div id="debt-{{ debt.event.pk }}" class="collapse"><div class="tx-details">
+                {% if debt.events|length > 1 %}<p>{% trans "Tyhle závody ORIS účtuje dohromady." %}</p>{% endif %}
+                {% if debt.to_pay %}
+                {% include "event/includes/pay_details.html" %}
+                {% else %}
+                <p>
+                    {% trans "Účet pořadatele" %}: <strong>{{ debt.event.entry_bank_account|default:"-" }}</strong><br>
+                    {% trans "Variabilní symbol" %}: <strong>{{ debt.variable_symbol|default:"-" }}</strong><br>
+                    <a href="https://oris.orientacnisporty.cz/PrehledVkladu?id={{ debt.event.oris_id }}#{{ club_id }}">{% trans "Přehled vkladů v ORISu" %}</a>
+                </p>
+                {% endif %}
+                {% for order in debt.orders %}<p class="mb-1">{% include "event/includes/payment_order_line.html" %}</p>{% endfor %}
+                {% if debt.to_pay and can_assign and has_treasurer %}<p><a class="btn btn-primary btn-sm" href="{% url "events:payment_order" debt.event.pk %}">{% if debt.orders %}{% trans "Poslat pokladníkovi znovu" %}{% else %}{% trans "Zkontrolovat a poslat pokladníkovi" %}{% endif %}</a></p>{% endif %}
+                {% if debt.payments %}
+                <table class="table">
+                    <thead><tr>
+                        <th scope="col">{% trans "Odesláno" %}</th><th scope="col">{% trans "Komu" %}</th>
+                        <th scope="col">{% trans "Variabilní symbol" %}</th><th scope="col">{% trans "Poznámka" %}</th>
+                        <th scope="col" class="num">{% trans "Částka" %}</th><th scope="col">{% trans "Přiřazeno" %}</th>
+                    </tr></thead>
+                    <tbody>
+                    {% for payment in debt.payments %}{% with bank=payment.bank_transaction %}
+                    <tr>
+                        <td>{{ bank.date|format_date }}</td>
+                        <td>{% include "event/includes/counterparty.html" with bank=bank %}</td>
+                        <td>{{ bank.variable_symbol|default:"-" }}</td>
+                        <td>{{ bank.receiver_note|default:"-" }}</td>
+                        <td class="num">{{ payment.amount|floatformat:"-2g" }} Kč</td>
+                        <td>{% if payment.is_manual %}{% trans "ručně" %}{% else %}{% trans "automaticky" %}{% endif %}
+                            {% if can_assign %}<form class="d-inline" method="post" action="{% url "events:payment_remove" payment.pk %}">{% csrf_token %}<button class="btn btn-secondary btn-sm ms-2">{% trans "Odebrat" %}</button></form>{% endif %}
+                        </td>
+                    </tr>
+                    {% endwith %}{% endfor %}
+                    </tbody>
+                </table>
+                {% if debt.missing > 0 %}<p>{% trans "Odeslali jsme méně o" %} <strong>{{ debt.missing|floatformat:"-2g" }} Kč</strong>.</p>
+                {% elif debt.missing < 0 %}<p>{% trans "Odeslali jsme víc o" %} <strong>{{ debt.overpaid|floatformat:"-2g" }} Kč</strong>.</p>{% endif %}
+                {% elif debt.event.is_in_foreign_currency %}<p>{% trans "Platbu v cizí měně IS v bance nevidí." %}</p>
+                {% else %}<p>{% trans "K závodu není přiřazená žádná odchozí platba." %}</p>{% endif %}
+                {% if can_assign and not debt.event.is_in_foreign_currency %}<a class="btn btn-secondary btn-sm" href="{% url "events:payment_add" debt.event.pk %}">{% trans "Přiřadit platbu" %}</a>{% endif %}
+            </div></div></td>
+        </tr>
+        {% empty %}
+        <tr><td class="empty" colspan="100">{% trans "Žádný závod tu není." %}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% include "event/includes/copy_script.html" %}
+{% endblock main_content %}

@@ -10,7 +10,7 @@ from django.utils.translation import gettext_lazy as _
 
 from orienteering_accounts.account.models import Account, Transaction
 from orienteering_accounts.entry.models import Entry, EntryCost
-from orienteering_accounts.event.models import Event, EventLeaderRule, SharedCost
+from orienteering_accounts.event.models import Event, EventLeaderRule, EventPaymentOrder, SharedCost
 from orienteering_accounts.event.settlement import Settlement
 from orienteering_accounts.oris import choices as oris_choices
 
@@ -80,6 +80,28 @@ class LeaderRuleForm(forms.ModelForm):
 LeaderRuleFormSet = forms.modelformset_factory(EventLeaderRule, form=LeaderRuleForm, extra=0, can_delete=True)
 
 
+def without_zeros(number: Decimal) -> str:
+    return f'{number.normalize():f}'
+
+
+class EventPaymentForm(forms.Form):
+    bank_transaction = forms.IntegerField()
+    amount = forms.DecimalField(max_digits=9, decimal_places=2, min_value=Decimal('0.01'))
+
+
+class EventPaymentOrderForm(forms.Form):
+    kind = forms.ChoiceField(choices=EventPaymentOrder.Kind.choices)
+    note = forms.CharField(required=False, max_length=2000)
+    seen = forms.CharField()  # the amount and the number of orders the administrator has checked
+    leaders = forms.TypedMultipleChoiceField(coerce=int, required=False)
+    entered = forms.TypedMultipleChoiceField(coerce=int, required=False)
+
+    def __init__(self, *args, leaders, entered, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['leaders'].choices = [(account.pk, account) for account in leaders]
+        self.fields['entered'].choices = [(account.pk, account) for account in entered]
+
+
 class EventKindForm(forms.ModelForm):
 
     class Meta:
@@ -97,6 +119,32 @@ class EventKindForm(forms.ModelForm):
         return '' if kind == self.instance.kind_from_oris else kind
 
 
+class ExchangeRateForm(forms.ModelForm):
+
+    class Meta:
+        model = Event
+        fields = ('exchange_rate',)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.original_rate = self.instance.exchange_rate
+        self.initial['exchange_rate'] = None if self.instance.is_exchange_rate_missing else without_zeros(self.instance.exchange_rate)
+        field = self.fields['exchange_rate']
+        field.error_messages['required'] = _('Doplň kurz.')
+        field.widget.attrs.update({'class': 'form-control', 'step': 'any', 'min': '0'})
+
+    def clean_exchange_rate(self):
+        rate = self.cleaned_data['exchange_rate']
+        if rate <= 0 or rate == 1:
+            raise forms.ValidationError(_('Zadej, kolik korun je jedna jednotka cizí měny.'))
+        return rate
+
+    def _post_clean(self):
+        super()._post_clean()
+        if self.cleaned_data.get('exchange_rate', self.original_rate) != self.original_rate:
+            self.instance.is_exchange_rate_manual = True
+
+
 class EntryCheckboxes(forms.ModelMultipleChoiceField):
     widget = forms.CheckboxSelectMultiple
 
@@ -110,12 +158,15 @@ class SharedCostForm(forms.ModelForm):
         error_messages={'required': _('Vyber aspoň jednoho člověka.')},
     )
 
+    is_in_event_currency = forms.TypedChoiceField(coerce=lambda value: value == 'True', empty_value=False, required=False, label=_('Měna'))
+
     class Meta:
         model = SharedCost
-        fields = ('kind', 'name', 'total', 'contribution', 'fixed_amount', 'nights', 'is_in_beds', 'entries')
+        fields = ('kind', 'name', 'total', 'is_in_event_currency', 'contribution', 'fixed_amount', 'nights', 'is_in_beds', 'entries')
 
-    def __init__(self, *args, entries, **kwargs):
+    def __init__(self, *args, entries, event, **kwargs):
         super().__init__(*args, **kwargs)
+        self.event = event
         self.fields['entries'].queryset = entries
         self.fields['kind'].choices = SharedCost.Kind.choices
         self.fields['total'].min_value = 0
@@ -124,6 +175,15 @@ class SharedCostForm(forms.ModelForm):
         for name in ('kind', 'name', 'total', 'contribution', 'fixed_amount', 'nights'):
             widget = self.fields[name].widget
             widget.attrs['class'] = 'form-select' if isinstance(widget, forms.Select) else 'form-control'
+        if self.instance.total is not None:
+            self.initial['total'] = without_zeros(self.instance.total)
+        if event.is_in_foreign_currency:
+            self.fields['total'].label = _('Celkem')
+            self.fields['is_in_event_currency'].choices = [(False, 'Kč'), (True, event.currency)]
+            self.fields['is_in_event_currency'].widget.attrs['class'] = 'form-select'
+        else:
+            self.fields['total'].widget.attrs['step'] = 1
+            del self.fields['is_in_event_currency']
 
     def clean_nights(self):
         return self.cleaned_data['nights'] or 1
@@ -134,6 +194,14 @@ class SharedCostForm(forms.ModelForm):
             cleaned_data['contribution'] = SharedCost.Contribution.RULES
         elif cleaned_data.get('contribution') == SharedCost.Contribution.FIXED and cleaned_data.get('fixed_amount') is None:
             self.add_error('fixed_amount', _('Doplň částku.'))
+
+        total = cleaned_data.get('total')
+        if total is not None:
+            if cleaned_data.get('is_in_event_currency'):
+                if self.event.to_czk(total) >= 10 ** 7:
+                    self.add_error('total', _('Částka je moc vysoká.'))
+            elif total % 1:
+                self.add_error('total', _('V korunách zadej celé číslo.'))
         return cleaned_data
 
 
@@ -152,13 +220,17 @@ class SettlementForm:
         entries = event.entries.select_related('account').order_by('account__last_name', 'account__first_name', 'pk')
         self.entry_ids = [entry.pk for entry in entries]
         self.kind_form = EventKindForm(data, instance=event)
+        self.rate_form = ExchangeRateForm(data, instance=event) if event.is_in_foreign_currency else None
+        if self.rate_form and data is not None:
+            self.rate_form.is_valid()  # sets the rate of the event, the costs are converted by it
         self.costs = SharedCostFormSet(
-            data, instance=event, prefix='costs', form_kwargs={'entries': entries},
+            data, instance=event, prefix='costs', form_kwargs={'entries': entries, 'event': event},
             queryset=event.shared_costs.prefetch_related('entries'),
         )
 
     def is_valid(self) -> bool:
-        return all([self.kind_form.is_valid(), self.costs.is_valid()])
+        forms_ = [self.kind_form, self.costs, *([self.rate_form] if self.rate_form else [])]
+        return all([form.is_valid() for form in forms_])
 
     @staticmethod
     def get_key(form: SharedCostForm) -> str:
@@ -216,6 +288,6 @@ class SettlementForm:
     @transaction.atomic
     def save(self, close: bool):
         settlement = self.get_settlement()
-        self.event.save(update_fields=['kind_override'])
+        self.event.save(update_fields=['kind_override', 'exchange_rate', 'is_exchange_rate_manual'])
         self.costs.save()
         settlement.save(close=close or self.event.bills_solved)

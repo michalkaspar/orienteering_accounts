@@ -66,6 +66,8 @@ class Event(models.Model):
     oris_club_service_entry_count = models.PositiveIntegerField(default=0)
     oris_club_service_entry_last_modified_timestamp = models.PositiveIntegerField(null=True, blank=True)
     oris_parent_id = models.PositiveIntegerField(null=True, blank=True)
+    # Races of one weekend that ORIS bills together, every one of them then has the same balance
+    oris_multi_parent_id = models.PositiveIntegerField(null=True, blank=True)
     status = models.CharField(max_length=255, blank=True, default='')
     ob_postupy = models.CharField(max_length=255, blank=True, null=True)
     categories_data = models.JSONField(default=dict)
@@ -76,7 +78,9 @@ class Event(models.Model):
     links = models.JSONField(default=dict)
     additional_services = models.JSONField(default=dict)
     currency = models.CharField(max_length=3, default='CZK')
-    exchange_rate = models.DecimalField(decimal_places=6, max_digits=12, default=Decimal('1'))
+    exchange_rate = models.DecimalField(decimal_places=6, max_digits=12, default=Decimal('1'), verbose_name=_('Kurz'))
+    # Set by the leader according to the bank, the import must not change it
+    is_exchange_rate_manual = models.BooleanField(default=False)
     bills_solved = models.BooleanField(default=False)
 
     ### Internals
@@ -88,14 +92,44 @@ class Event(models.Model):
     bills_solved_at = models.DateTimeField(null=True, blank=True)
     entries_synced_at = models.DateTimeField(null=True, blank=True)
 
+    # Balance of the club from ORIS, in the currency of the race
+    balance_total = models.DecimalField(decimal_places=2, max_digits=9, null=True, blank=True)
+    balance_paid = models.DecimalField(decimal_places=2, max_digits=9, null=True, blank=True)
+    balance_vs = models.CharField(max_length=50, blank=True, default='')
+    balance_synced_at = models.DateTimeField(null=True, blank=True)
+
+    # E-mail with the payment for the administrators, they check it and send it to the treasurer
+    payment_review_sent_at = models.DateTimeField(null=True, blank=True)
+    payment_review_reminded_at = models.DateTimeField(null=True, blank=True)
+    # Nothing was owed at the deadline of the entries, the e-mail is sent if it changes
+    is_payment_review_waiting = models.BooleanField(default=False)
+
     class Meta:
         ordering = ("date",)
 
     def __str__(self):
         return f'{self.name} {self.date}'
 
+    @property
+    def is_in_foreign_currency(self) -> bool:
+        return bool(self.currency) and self.currency != 'CZK'
+
+    @property
+    def is_exchange_rate_missing(self) -> bool:
+        """The default rate stays there until the first successful download."""
+        return self.is_in_foreign_currency and self.exchange_rate == 1
+
     def to_czk(self, amount: Decimal) -> Decimal:
         return (amount * self.exchange_rate).quantize(Decimal('1'))
+
+    @property
+    def billed_together_id(self) -> int:
+        return self.oris_multi_parent_id or self.oris_id
+
+    @property
+    def billed_together(self) -> models.QuerySet:
+        """This race and the others that ORIS bills with it."""
+        return Event.objects.filter(Q(oris_id=self.billed_together_id) | Q(oris_multi_parent_id=self.billed_together_id))
 
     @property
     def oris_url(self):
@@ -255,7 +289,7 @@ class Event(models.Model):
         self.refresh_from_db()
 
     def _update_exchange_rate(self):
-        if not self.currency or self.currency == 'CZK':
+        if not self.is_in_foreign_currency or self.is_exchange_rate_manual:
             return
         try:
             self.exchange_rate = get_exchange_rate_to_czk(self.currency)
@@ -308,22 +342,49 @@ class Event(models.Model):
         if not event_balance:
             return
 
+        self.store_balance(event_balance)
+        self.is_payment_review_waiting = event_balance.to_be_paid <= 0
+        # The races billed together have the same amount, one e-mail is enough until somebody solves it
+        if not self.is_payment_review_waiting and not (settings.EVENT_PAYMENT_TREASURER_EMAILS and self.is_payment_review_pending):
+            self.send_payment_review(event_balance.to_be_paid, event_balance.currency, event_balance.payment_vs)
+            self.payment_review_sent_at = timezone.now()
+
+        if self.processing_state == Event.ProcessingType.UNPROCESSED:
+            self.processing_state = Event.ProcessingType.PAYMENT_INFO_EMAIL_SENT
+        self.save(update_fields=['processing_state', 'is_payment_review_waiting', 'payment_review_sent_at'])
+
+    def send_payment_review(self, amount: Decimal, currency: str, variable_symbol: typing.Optional[str], is_reminder: bool = False):
         context = {
-            'event_balance': event_balance,
             'event': self,
-            'club_id': settings.CLUB_ID
+            'amount': amount,
+            'currency': currency,
+            'variable_symbol': variable_symbol,
+            'club_id': settings.CLUB_ID,
+            'is_reminder': is_reminder,
+            'has_treasurer': bool(settings.EVENT_PAYMENT_TREASURER_EMAILS),
         }
-
-        html_content = render_to_string('emails/event_payment_info.html', context)
-
         email_utils.send_email(
             recipient_list=settings.EVENT_PAYMENT_EMAILS_SEND_TO,
-            subject=f'{self.date.strftime("%d.%m.%Y")} {self.oris_id} {self.name} - platba',
-            html_content=html_content
+            subject=f'{self.date.strftime("%d.%m.%Y")} {self.oris_id} {self.name} - platba{" (připomínka)" if is_reminder else ""}',
+            html_content=render_to_string('emails/event_payment_info.html', context)
         )
 
-        self.processing_state = Event.ProcessingType.PAYMENT_INFO_EMAIL_SENT
-        self.save(update_fields=['processing_state'])
+    @property
+    def is_payment_review_pending(self) -> bool:
+        """The administrators got the e-mail and have neither sent nor refused the payment yet."""
+        reviewed = self.billed_together.aggregate(last=models.Max('payment_review_sent_at'))['last']
+        return reviewed is not None and not self.payment_orders_together.filter(created__gte=reviewed).exists()
+
+    @property
+    def payment_orders_together(self) -> models.QuerySet:
+        return EventPaymentOrder.objects.filter(event__in=self.billed_together).select_related('sent_by')
+
+    def store_balance(self, balance):
+        self.balance_total = balance.total if balance else Decimal(0)
+        self.balance_paid = balance.paid if balance else Decimal(0)
+        self.balance_vs = ((balance.payment_vs if balance else '') or '')[:50]
+        self.balance_synced_at = timezone.now()
+        self.save(update_fields=['balance_total', 'balance_paid', 'balance_vs', 'balance_synced_at'])
 
     @classmethod
     def send_leader_debts_emails(cls):
@@ -576,7 +637,10 @@ class SharedCost(BaseModel):
     event = models.ForeignKey('event.Event', on_delete=models.CASCADE, related_name='shared_costs')
     kind = models.CharField(max_length=20, choices=Kind.choices, verbose_name=_('Druh'))
     name = models.CharField(max_length=255, blank=True, verbose_name=_('Popis pro členy'))
-    total = models.PositiveIntegerField(verbose_name=_('Celkem Kč'))
+    total = models.DecimalField(
+        max_digits=9, decimal_places=2, validators=[MinValueValidator(0)], verbose_name=_('Celkem Kč')
+    )
+    is_in_event_currency = models.BooleanField(default=False, verbose_name=_('Měna'))
     contribution = models.CharField(
         max_length=20, choices=Contribution.choices, default=Contribution.RULES, verbose_name=_('Klub přispívá')
     )
@@ -590,3 +654,49 @@ class SharedCost(BaseModel):
 
     def __str__(self):
         return self.name or self.get_kind_display()
+
+    @property
+    def total_czk(self) -> int:
+        return int(self.event.to_czk(self.total) if self.is_in_event_currency else self.total)
+
+
+class EventPayment(BaseModel):
+    """
+    Part of an outgoing bank transaction that paid a race. One transaction may pay several races and one race
+    may be paid by several transactions. Races billed together have the payments at the first one of them.
+    """
+
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name='payments')
+    bank_transaction = models.ForeignKey('account.BankTransaction', on_delete=models.CASCADE, related_name='event_payments')
+    amount = models.DecimalField(decimal_places=2, max_digits=9, verbose_name=_('Částka'))
+    is_manual = models.BooleanField(default=False)
+    # Kept, so that the automatic matching does not assign the same transaction again
+    is_removed = models.BooleanField(default=False)
+
+    class Meta:
+        unique_together = ('event', 'bank_transaction')
+        ordering = ('bank_transaction__date', 'pk')
+
+
+class EventPaymentOrder(BaseModel):
+    """The administrator has sent the treasurer the order to pay a race, or has decided not to send it."""
+
+    class Kind(models.TextChoices):
+        TREASURER = 'TREASURER', _('Jen pokladník')
+        LEADER = 'LEADER', _('Pokladník a vedoucí závodu')
+        ENTERED = 'ENTERED', _('Pokladník a všichni přihlášení')
+        SKIPPED = 'SKIPPED', _('Neposílat')
+
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name='payment_orders')
+    sent_by = models.ForeignKey(Account, on_delete=models.SET_NULL, null=True, related_name='+')
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    amount = models.DecimalField(decimal_places=2, max_digits=9)
+    note = models.TextField(blank=True, default='')
+    copies = models.TextField(blank=True, default='')
+
+    class Meta:
+        ordering = ('-created', '-pk')
+
+    @property
+    def is_skipped(self) -> bool:
+        return self.kind == self.Kind.SKIPPED
