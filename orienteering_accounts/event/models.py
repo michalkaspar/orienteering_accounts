@@ -18,7 +18,7 @@ from django.utils.translation import ugettext_lazy as _
 from orienteering_accounts.account.models import Account, Transaction
 from orienteering_accounts.core.models import BaseModel
 from orienteering_accounts.entry.models import Entry
-from orienteering_accounts.oris.client import ORISClient, ORISRateLimitExceeded
+from orienteering_accounts.oris.client import ORISClient, ORISError, ORISRateLimitExceeded
 from orienteering_accounts.core.utils import emails as email_utils
 from orienteering_accounts.oris import choices as oris_choices
 from orienteering_accounts.oris.exchange_rates import get_exchange_rate_to_czk
@@ -115,14 +115,40 @@ class Event(models.Model):
         date_to = today + timedelta(days=settings.ORIS_EVENT_LIST_WINDOW_DAYS_AHEAD)
 
         for sport in [oris_choices.SPORT_OB, oris_choices.SPORT_MTBO, oris_choices.SPORT_LOB]:
-            for event in ORISClient.get_events(
-                sport=sport,
-                include_unofficial_events=1,
-                date_from=date_from,
-                date_to=date_to,
-                my_club_id=settings.CLUB_ID or None,
-            ):
-                cls._sync_from_oris_list_item(event, today)
+            try:
+                events = ORISClient.get_events(
+                    sport=sport,
+                    include_unofficial_events=1,
+                    date_from=date_from,
+                    date_to=date_to,
+                    my_club_id=settings.CLUB_ID or None,
+                )
+            except ORISError as error:
+                logger.error(f'Events of the sport {sport} were not imported. {error}')
+                continue
+
+            for event in events:
+                if cls._is_waiting_after_oris_error(event.oris_id):
+                    continue
+                try:
+                    cls._sync_from_oris_list_item(event, today)
+                except ORISError as error:
+                    # Everything about the event is rolled back, so the next import finds the same change again
+                    cls._wait_after_oris_error(event.oris_id, error)
+
+    @staticmethod
+    def _oris_error_cache_key(oris_id) -> str:
+        return f'event_oris_error:{oris_id}'
+
+    @classmethod
+    def _is_waiting_after_oris_error(cls, oris_id) -> bool:
+        return cache.get(cls._oris_error_cache_key(oris_id)) is not None
+
+    @classmethod
+    def _wait_after_oris_error(cls, oris_id, error: ORISError):
+        """The import runs every five minutes, an event with a lasting error would use up the daily requests."""
+        logger.error(f'Event {oris_id} stays as it was, ORIS returned an error. {error}')
+        cache.set(cls._oris_error_cache_key(oris_id), 1, settings.ORIS_ERROR_RETRY_MINUTES * 60)
 
     @classmethod
     # 'date' is quoted: Event.date above is a model field, so an unquoted
@@ -240,14 +266,20 @@ class Event(models.Model):
         )
 
         for event in events:
-            with transaction.atomic():
-                event.update_entries()
+            if cls._is_waiting_after_oris_error(event.oris_id):
+                continue
 
-            if event.date > window_end:
-                # Beyond the list window this is the only thing that refreshes
-                # the event's own fields, so it inherits the staleness bound
-                # above rather than firing on every five-minute run.
-                event._refresh_from_oris()
+            try:
+                with transaction.atomic():
+                    event.update_entries()
+
+                if event.date > window_end:
+                    # Beyond the list window this is the only thing that refreshes
+                    # the event's own fields, so it inherits the staleness bound
+                    # above rather than firing on every five-minute run.
+                    event._refresh_from_oris()
+            except ORISError as error:
+                cls._wait_after_oris_error(event.oris_id, error)
 
     def _refresh_from_oris(self):
         oris_event = ORISClient.get_event(self.oris_id)
@@ -271,8 +303,13 @@ class Event(models.Model):
             cancelled=False,
             entry_date_1__lte=timezone.now()
         ):
+            if cls._is_waiting_after_oris_error(event.oris_id):
+                continue
             logger.info(f'Sending payment email for event {event}.')
-            event.send_payment_info_email()
+            try:
+                event.send_payment_info_email()
+            except ORISError as error:
+                cls._wait_after_oris_error(event.oris_id, error)
 
     def update_entries(self):
         additional_services = ORISClient.get_event_additional_services(self.oris_id)

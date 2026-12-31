@@ -19,21 +19,22 @@ class FakeORIS:
 
     def __init__(self, **details):
         self.member = fixtures.club_member_payload(7, 70, 'TZL8001', 'petr@example.com', **details)
-        self.edits, self.ignored, self.fail_edit = [], (), False
+        self.edits, self.ignored, self.fail_edit, self.edit_status = [], (), False, 'OK'
 
     def post(self, url, data, **kwargs):
-        method, result = data['method'], {}
+        method, result, status = data['method'], {}, 'OK'
         if method == 'getClubUserList':
             result = fixtures.club_user_list_response(dict(self.member))
         elif method == 'editPerson':
             self.edits.append(data)
             if self.fail_edit:
                 raise requests.ReadTimeout('secret-key')
+            status = self.edit_status
             for name, param in {**ORISClient.PERSON_REQUIRED, **ORISClient.PERSON_OPTIONAL}.items():
                 if param in data and name not in self.ignored:
                     self.member[ClubMember.__fields__[name].alias] = data[param]
             self.member['Zip'] = self.member['Zip'].replace(' ', '')
-        return mock.Mock(status_code=200, is_redirect=False, json=lambda: {'Status': 'OK', 'Data': result})
+        return mock.Mock(status_code=200, is_redirect=False, json=lambda: {'Status': status, 'Data': result})
 
 
 class PersonalDataTestCase(TestCase):
@@ -139,7 +140,7 @@ class PersonalDataTestCase(TestCase):
         self.assertEqual(self.member.email, 'nova@example.com')
 
     def test_change_that_oris_did_not_take_is_reported(self):
-        self.oris.ignored = ('phone',)
+        self.oris.ignored, self.oris.edit_status = ('phone',), 'Some values were refused'
         page = self._save(phone='777123456', city='Zlín')
         self.assertContains(page, 'ORIS neuložil: Telefon.')
         self.assertContains(page, 'value="Zlín"')

@@ -33,6 +33,13 @@ class ORISRateLimitExceeded(Exception):
     """Raised when the configured daily ORIS request budget is exhausted."""
 
 
+class ORISError(requests.RequestException):
+    """
+    ORIS answered, but with an error instead of the data. The data that come with it are empty, so without
+    this exception an error would look like "nobody is entered". It is handled in the same way as an outage.
+    """
+
+
 class ORISClient:
 
     request_counter = Counter()
@@ -123,10 +130,17 @@ class ORISClient:
         if not response:
             return None
 
-        response_data = response.json()
+        try:
+            response_data = response.json()
+        except ValueError:
+            # An error page of ORIS comes with the status 200 too
+            raise ORISError(f'ORIS API {endpoint}: the answer is not JSON') from None
 
-        if response_data.get('Status', 'OK') != 'OK':
-            logger.warning(f'ORIS API {endpoint}: {response_data["Status"]}')
+        status = response_data.get('Status', 'OK')
+
+        # An empty answer (no entries, no events) has the status OK
+        if status != 'OK':
+            raise ORISError(f'ORIS API {endpoint}: {status}')
 
         return response_data['Data']
 
@@ -390,6 +404,9 @@ class ORISClient:
 
         try:
             return cls.make_club_request('editPerson', params=params, timeout=30)
+        except ORISError as error:
+            # The caller reads the person back and says which details ORIS did not take
+            logger.warning(error)
         finally:
             # Even a request without an answer may have changed something
             cls.invalidate_club_members_cache()
@@ -431,7 +448,12 @@ class ORISClient:
             'sport': sport,
             'year': year or date.today().year
         }
-        response_data = cls.make_get_request('getClubHosting', params=params)
+        try:
+            response_data = cls.make_get_request('getClubHosting', params=params)
+        except ORISError as error:
+            # ORIS returns an error until the registrations of the year are open
+            logger.warning(error)
+            response_data = None
 
         club_hosting = []
 

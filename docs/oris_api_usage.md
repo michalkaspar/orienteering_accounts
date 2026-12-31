@@ -44,6 +44,7 @@ numbers.
 | `ORIS_EVENT_LIST_WINDOW_DAYS_AHEAD` | 210 | How far ahead the calendar is polled; the main lever on payload size. Widening it costs no extra requests — still exactly three `getEventList` calls per run — only a bigger payload, so it's the right knob to reach for if events are going missing from the calendar, and the wrong one if the request *count* is too high |
 | `REFRESH_EVENTS_BEFORE_DAYS` | 14 | How far back the window reaches, keeping recent events' detail fresh |
 | `ORIS_ENTRIES_RECONCILE_HOURS` | 24 | How stale a handled event's entries may get before a forced re-sync |
+| `ORIS_ERROR_RETRY_MINUTES` | 60 | How long an event is left as it was after ORIS returned an error instead of its data |
 | `ORIS_CLUB_USER_LIST_CACHE_TIMEOUT` | 3600 | Club roster cache lifetime |
 | `ORIS_REGISTRATIONS_CACHE_TIMEOUT` | 3600 | Registration list cache lifetime |
 | `PROJECT_CLUB_ID` (env var) | `''` (empty) | Load-bearing for traffic, not just correctness — see Known gaps |

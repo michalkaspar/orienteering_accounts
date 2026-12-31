@@ -6,7 +6,7 @@ from django.test import TestCase, override_settings
 from requests.exceptions import HTTPError, TooManyRedirects
 
 from orienteering_accounts.oris import client as oris_client
-from orienteering_accounts.oris.client import ORISClient
+from orienteering_accounts.oris.client import ORISClient, ORISError
 from orienteering_accounts.oris.tests import fixtures
 
 
@@ -303,3 +303,37 @@ class EventListParamsTestCase(TestCase):
             ORISClient.get_events(sport=1)
 
         request_mock.assert_called_once_with('getEventList', params={'sport': 1, 'all': 0})
+
+
+class ORISErrorTestCase(TestCase):
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        patcher = mock.patch('orienteering_accounts.oris.client.requests.get')
+        self.get_mock = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_error_is_not_taken_for_empty_data(self):
+        self.get_mock.return_value = _response(200, json_data={'Status': 'ID not valid', 'Data': []})
+
+        with self.assertRaisesMessage(ORISError, 'ID not valid'):
+            ORISClient.get_event_additional_services(1)
+
+    def test_empty_data_without_an_error_are_fine(self):
+        self.get_mock.return_value = _response(200, json_data={'Status': 'OK', 'Data': []})
+
+        self.assertEqual(ORISClient.get_event_additional_services(1), {})
+
+    def test_error_page_instead_of_json(self):
+        response = _response(200)
+        response.json.side_effect = ValueError
+        self.get_mock.return_value = response
+
+        with self.assertRaises(ORISError):
+            ORISClient.get_event_additional_services(1)
+
+    def test_hosting_is_empty_until_the_registrations_are_open(self):
+        self.get_mock.return_value = _response(200, json_data={'Status': 'Registration setting not found', 'Data': []})
+
+        self.assertEqual(ORISClient.get_club_hosting(year=2035), [])
