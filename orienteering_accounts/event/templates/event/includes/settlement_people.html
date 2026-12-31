@@ -18,7 +18,7 @@
     <tr>
         <td class="card-title">
             <button type="button" class="settlement__name" aria-expanded="false" aria-controls="person-{{ person.entry.pk }}">{{ person.entry.account.full_name }}</button>
-            <span class="settlement__category">{{ person.entry.category_name|default:"-" }}{% if person.did_not_start %}, {% trans "nestartoval" %}{% endif %}</span>
+            <span class="settlement__category">{{ person.entry.category_name|default:"-" }}{% if person.did_not_start %}, {% trans "nestartoval" %}{% endif %}{% if person.entry.from_results %}, {% trans "bez přihlášky" %}{% endif %}</span>
         </td>
         {% for price in person.prices_by_kind %}
         <td class="num" data-label="{% if forloop.counter == 1 %}{% trans "Startovné" %}{% elif forloop.counter == 2 %}{% trans "Doprava" %}{% elif forloop.counter == 3 %}{% trans "Ubytování" %}{% elif forloop.counter == 4 %}{% trans "Strava" %}{% else %}{% trans "Jiné" %}{% endif %}">{% if price %}{{ price|floatformat:"0g" }} Kč{% else %}–{% endif %}</td>
@@ -29,6 +29,11 @@
     <tr class="tx-details-row" id="person-{{ person.entry.pk }}" hidden>
         <td colspan="8">
             <div class="tx-details">
+                {% if person.entry.from_results %}
+                <label class="settlement__note">{% trans "Startovné bez přihlášky" %} ({{ event.currency|default:"CZK" }})
+                    <input class="form-control" type="number" min="0" step="1" name="fee__{{ person.entry.pk }}" value="{{ person.entry.fee }}">
+                </label>
+                {% endif %}
                 {% for item in person.items %}
                 <div class="settlement__item">
                     <div><strong>{{ item.name }}</strong> <span class="text-nowrap">{{ item.price|floatformat:"0g" }} Kč</span></div>

@@ -165,6 +165,7 @@ class EventBills(View):
         return balance if balance and abs(settlement.oris_total - balance.to_be_paid) > 1 else None
 
     def get(self, request, pk, key):
+        self.event.add_runners_from_results()
         if 'without_results' not in request.GET and self.event.is_waiting_for_results:
             return render(request, 'event/event_bills_no_results.html', {'event': self.event})
         return self._render(SettlementForm(self.event))
