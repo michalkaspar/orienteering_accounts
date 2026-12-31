@@ -566,7 +566,7 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
     ) -> typing.List["Transaction"]:
         from orienteering_accounts.entry.models import EntryCost
 
-        qs = self.transactions.order_by("-created")
+        qs = self.transactions.select_related("origin_entry__event").order_by("-created")
 
         if filters:
             qs = qs.filter(filters)
@@ -596,6 +596,8 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
             transaction.other_debts = other_debts_by_origin_entry_id.get(
                 transaction.origin_entry_id, []
             )
+            if transaction.is_waiting_stage_for_free and not transaction.other_debts:
+                continue
             transaction.costs = (
                 costs_by_entry_id.get(transaction.origin_entry_id, [])
                 if transaction.is_entry and not transaction.is_future else []
@@ -1243,6 +1245,17 @@ class Transaction(BaseModel):
 
     def get_absolute_url(self):
         return reverse("accounts:detail", args=[self.account.pk])
+
+    @property
+    def is_waiting_stage_for_free(self) -> bool:
+        """
+        ORIS has an entry for the whole multi-stage race and one for every stage. Only the whole race is billed,
+        so the stages would wait for their bills forever.
+        """
+        return (
+            self.is_future and self.is_entry and not self.amount
+            and self.origin_entry is not None and self.origin_entry.event.is_stage
+        )
 
     @property
     def is_event(self):
