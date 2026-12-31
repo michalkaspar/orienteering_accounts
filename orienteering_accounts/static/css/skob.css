@@ -499,6 +499,12 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--skob-navy); }
 .support__kinds { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; margin: 0.5rem 0 0; }
 .settlement-costs.table > thead th { background: none; }
 
+.currency { border-left: 6px solid var(--skob-yellow); }
+.currency__title { margin: 0 0 0.6rem; color: var(--skob-navy); font-size: 1.15rem; font-weight: 700; }
+.currency__rate { display: flex; align-items: center; gap: 0.6rem; font-weight: 600; }
+.currency__rate .form-control { width: 8rem; }
+.currency__text { margin: 0.6rem 0 0; }
+
 .cost { min-width: 0; }
 .cost [hidden], .cost[hidden] { display: none !important; }
 .cost__fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.9rem; }

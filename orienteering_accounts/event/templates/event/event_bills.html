@@ -14,6 +14,7 @@
     {% if event_balance %}
     <div class="alert alert-warning" role="alert">
         {% blocktrans with local_sum=settlement.oris_total oris_sum=event_balance.to_be_paid currency=event_balance.currency %}Startovné a služby dají dohromady {{ local_sum }} {{ currency }}, ale ORIS po klubu chce {{ oris_sum }} {{ currency }}.{% endblocktrans %}
+        {% if event.is_in_foreign_currency and event_balance_czk is not None and not event.is_exchange_rate_missing %}{% blocktrans with local_sum=settlement.oris_total_czk|floatformat:"0g" oris_sum=event_balance_czk|floatformat:"0g" %}V korunách je to {{ local_sum }} Kč a {{ oris_sum }} Kč.{% endblocktrans %}{% endif %}
     </div>
     {% endif %}
     {% if form.costs.total_error_count %}
@@ -22,6 +23,21 @@
 
     <form method="post" id="settlement-form" data-preview-url="{{ request.path }}?preview=1">
         {% csrf_token %}
+
+        {% if form.rate_form %}
+        <div class="panel currency">
+            <p class="currency__title">{% blocktrans with currency=event.currency %}Tenhle závod je v {{ currency }}, ne v korunách{% endblocktrans %}</p>
+            <div class="currency__rate">
+                <label for="{{ form.rate_form.exchange_rate.id_for_label }}">1 {{ event.currency }} =</label>
+                {{ form.rate_form.exchange_rate }} <span>Kč</span>
+            </div>
+            {% for error in form.rate_form.exchange_rate.errors %}<p class="u-color-danger">{{ error }}</p>{% endfor %}
+            <p class="currency__text">
+                {% blocktrans with currency=event.currency %}Startovné a služby z ORISu IS tímto kurzem přepočítá na koruny a členům strhne koruny.{% endblocktrans %}
+                {% if event.is_exchange_rate_manual %}{% trans "Kurz zadal vedoucí." %}{% elif event.is_exchange_rate_missing %}{% trans "Kurz se nepodařilo stáhnout, doplň ho. Bez něj vyúčtování nejde uložit." %}{% else %}{% trans "Kurz IS stáhl z internetu. Když klub platil jiným, přepiš ho podle výpisu z banky." %}{% endif %}
+            </p>
+        </div>
+        {% endif %}
 
         <h2>{% trans "1. Zkontroluj, co přišlo z ORISu" %}</h2>
         <div class="panel cost__fields">
@@ -36,7 +52,7 @@
         </div>
 
         <h2>{% trans "2. Zadej společné náklady" %}</h2>
-        <p class="text-muted">{% trans "Napiš celou částku v korunách a vyber, koho se týká. Na lidi ji rozdělí IS." %}</p>
+        <p class="text-muted">{% if event.is_in_foreign_currency %}{% blocktrans with currency=event.currency %}Napiš celou částku, vyber, jestli je v korunách nebo v {{ currency }}, a koho se týká. Na lidi ji rozdělí IS.{% endblocktrans %}{% else %}{% trans "Napiš celou částku v korunách a vyber, koho se týká. Na lidi ji rozdělí IS." %}{% endif %}</p>
         {{ form.costs.management_form }}
         <div id="costs">
             {% for cost_form in form.costs %}{% include "event/includes/shared_cost_form.html" with form=cost_form %}{% endfor %}

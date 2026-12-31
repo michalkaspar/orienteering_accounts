@@ -76,7 +76,9 @@ class Event(models.Model):
     links = models.JSONField(default=dict)
     additional_services = models.JSONField(default=dict)
     currency = models.CharField(max_length=3, default='CZK')
-    exchange_rate = models.DecimalField(decimal_places=6, max_digits=12, default=Decimal('1'))
+    exchange_rate = models.DecimalField(decimal_places=6, max_digits=12, default=Decimal('1'), verbose_name=_('Kurz'))
+    # Set by the leader according to the bank, the import must not change it
+    is_exchange_rate_manual = models.BooleanField(default=False)
     bills_solved = models.BooleanField(default=False)
 
     ### Internals
@@ -93,6 +95,15 @@ class Event(models.Model):
 
     def __str__(self):
         return f'{self.name} {self.date}'
+
+    @property
+    def is_in_foreign_currency(self) -> bool:
+        return bool(self.currency) and self.currency != 'CZK'
+
+    @property
+    def is_exchange_rate_missing(self) -> bool:
+        """The default rate stays there until the first successful download."""
+        return self.is_in_foreign_currency and self.exchange_rate == 1
 
     def to_czk(self, amount: Decimal) -> Decimal:
         return (amount * self.exchange_rate).quantize(Decimal('1'))
@@ -255,7 +266,7 @@ class Event(models.Model):
         self.refresh_from_db()
 
     def _update_exchange_rate(self):
-        if not self.currency or self.currency == 'CZK':
+        if not self.is_in_foreign_currency or self.is_exchange_rate_manual:
             return
         try:
             self.exchange_rate = get_exchange_rate_to_czk(self.currency)
@@ -576,7 +587,10 @@ class SharedCost(BaseModel):
     event = models.ForeignKey('event.Event', on_delete=models.CASCADE, related_name='shared_costs')
     kind = models.CharField(max_length=20, choices=Kind.choices, verbose_name=_('Druh'))
     name = models.CharField(max_length=255, blank=True, verbose_name=_('Popis pro členy'))
-    total = models.PositiveIntegerField(verbose_name=_('Celkem Kč'))
+    total = models.DecimalField(
+        max_digits=9, decimal_places=2, validators=[MinValueValidator(0)], verbose_name=_('Celkem Kč')
+    )
+    is_in_event_currency = models.BooleanField(default=False, verbose_name=_('Měna'))
     contribution = models.CharField(
         max_length=20, choices=Contribution.choices, default=Contribution.RULES, verbose_name=_('Klub přispívá')
     )
@@ -590,3 +604,7 @@ class SharedCost(BaseModel):
 
     def __str__(self):
         return self.name or self.get_kind_display()
+
+    @property
+    def total_czk(self) -> int:
+        return int(self.event.to_czk(self.total) if self.is_in_event_currency else self.total)

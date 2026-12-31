@@ -5,6 +5,7 @@
 <p>Ahoj,</p>
 <p>závod <strong>{{ event.name }} ({{ event.date|date:"j. n. Y" }})</strong> máte za sebou. Jako vedoucí prosím zkontroluj jeho vyúčtování, případně ho uprav a potvrď.</p>
 {% include "emails/includes/button.html" with url=bills_url label="Otevřít vyúčtování" %}
-<p>Vyplnit půjde, až budou v ORISu výsledky závodu.</p>
+{% if event.is_in_foreign_currency %}<p><strong>Závod je v {{ event.currency }}, ne v korunách.</strong> IS částky z ORISu přepočítá na koruny. Kurz najdeš ve vyúčtování nahoře a můžeš ho změnit podle toho, kolik klub opravdu zaplatil.</p>
+{% endif %}<p>Vyplnit půjde, až budou v ORISu výsledky závodu.</p>
 <p>Díky!</p>
 {% endblock %}

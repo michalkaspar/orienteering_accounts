@@ -147,11 +147,16 @@ class EventBills(View):
 
     def _render(self, form: SettlementForm):
         settlement = form.get_settlement()
+        event_balance = self._get_event_balance(settlement)
         return render(self.request, 'event/event_bills.html', {
             'event': self.event,
             'form': form,
             'settlement': settlement,
-            'event_balance': self._get_event_balance(settlement),
+            'event_balance': event_balance,
+            'event_balance_czk': (
+                self.event.to_czk(event_balance.to_be_paid)
+                if event_balance and event_balance.currency == self.event.currency else None
+            ),
         })
 
     def _get_event_balance(self, settlement: Settlement):
@@ -167,6 +172,8 @@ class EventBills(View):
     def get(self, request, pk, key):
         if 'without_results' not in request.GET and self.event.is_waiting_for_results:
             return render(request, 'event/event_bills_no_results.html', {'event': self.event})
+        if self.event.is_exchange_rate_missing:
+            self.event._update_exchange_rate()
         return self._render(SettlementForm(self.event))
 
     def post(self, request, pk, key):

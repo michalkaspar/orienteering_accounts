@@ -32,7 +32,7 @@ document.addEventListener('DOMContentLoaded', function() {
         costs.querySelectorAll('.cost').forEach(function(cost) {
             var summary = summaries[cost.dataset.cost];
             cost.querySelector('.cost__summary').textContent = summary
-                ? 'Na osobu ' + (summary.from === summary.to ? crowns(summary.from) : summary.from.toLocaleString('cs-CZ') + ' až ' + crowns(summary.to))
+                ? (summary.total === undefined ? '' : 'Celkem ' + crowns(summary.total) + '. ') + 'Na osobu ' + (summary.from === summary.to ? crowns(summary.from) : summary.from.toLocaleString('cs-CZ') + ' až ' + crowns(summary.to))
                     + '. Hradí klub ' + crowns(summary.club) + ', členové ' + crowns(summary.member) + '.'
                 : 'Zatím se nepočítá: doplň částku a vyber aspoň jednoho člověka.';
         });
@@ -117,6 +117,8 @@ document.addEventListener('DOMContentLoaded', function() {
         recountSoon(400);
     });
     document.getElementById('id_kind_override').addEventListener('change', function() { recountSoon(0); });
+    var rate = document.getElementById('id_exchange_rate');
+    if (rate) rate.addEventListener('input', function() { recountSoon(400); });
     people.addEventListener('change', function(event) {
         if (event.target.name && event.target.name.indexOf('club__') === 0) recountSoon(0);
     });

@@ -217,7 +217,7 @@ class RulesTestCase(SettlementTestCase):
         self.assertEqual(Entry.objects.get().debt, Decimal(60))
 
 
-class PageTestCase(SettlementTestCase):
+class BasePageTestCase(SettlementTestCase):
 
     def setUp(self):
         super().setUp()
@@ -253,6 +253,9 @@ class PageTestCase(SettlementTestCase):
 
     def amounts(self, entry):
         return {(t.purpose, t.note): int(t.amount) for t in entry.transactions.all()}
+
+
+class PageTestCase(BasePageTestCase):
 
     def test_closing_charges_only_the_part_of_the_member(self):
         future_ids = set(self.adult.transactions.values_list('pk', flat=True))
