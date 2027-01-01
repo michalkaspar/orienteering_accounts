@@ -172,6 +172,12 @@ class TransactionAddForm(TransactionEditForm):
         fields = ['amount', 'note', 'account', 'purpose', 'period']
 
 
+class TransactionCancelForm(forms.Form):
+    reason = forms.CharField(
+        label=_('Důvod storna'), widget=forms.Textarea(attrs={'rows': 3}), max_length=500,
+    )
+
+
 class AccountEditForm(ModelForm):
 
     def __init__(self, *args, **kwargs):
@@ -204,7 +210,7 @@ class BankTransactionAssignForm(forms.Form):
     account = forms.ModelChoiceField(
         queryset=Account.all_objects.order_by('last_name', 'first_name'),
         label=_('Člen'),
-        help_text=_('Pokud jste platbu u člena už zadali ručně, nejdřív ji tam smažte, jinak se započítá dvakrát.'),
+        help_text=_('Pokud jste platbu u člena už zadali ručně, nejdřív ji tam stornujte, jinak se započítá dvakrát.'),
     )
     purpose = forms.ChoiceField(
         choices=[

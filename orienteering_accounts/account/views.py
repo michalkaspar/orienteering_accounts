@@ -31,8 +31,9 @@ from django_filters.views import FilterView
 
 from orienteering_accounts.account.filters import AccountFilter
 from orienteering_accounts.account.forms import TransactionAddForm, AccountEditForm, PaymentPeriodForm, \
-    TransactionEditForm, MembershipSeasonForm, BankTransactionAssignForm
-from orienteering_accounts.account.models import Transaction, Account, PaymentPeriod, BankTransaction, MembershipSeason
+    TransactionCancelForm, TransactionEditForm, MembershipSeasonForm, BankTransactionAssignForm
+from orienteering_accounts.account.models import Transaction, Account, PaymentPeriod, BankTransaction, MembershipSeason, \
+    TransactionChange
 from orienteering_accounts.account import perms
 from orienteering_accounts.account.forms import RoleForm
 from orienteering_accounts.account.oidc import revoke_oauth_tokens
@@ -418,18 +419,35 @@ class TransactionEdit(LoginRequiredMixin, PermissionsRequiredMixin, UpdateView):
     form_class = TransactionEditForm
     permissions_required = perms.transaction_edit_perms
 
+    def form_valid(self, form):
+        with transaction.atomic():
+            # The form has already written the new values to its instance, the old ones are only in the database
+            before = Transaction.objects.select_for_update().get(pk=self.object.pk).get_snapshot()
+            self.object = form.save()
+            TransactionChange.record_update(self.object, before, self.request.user)
+        return HttpResponseRedirect(self.get_success_url())
+
     def get_success_url(self):
-        return reverse('accounts:detail', args=[self.get_form().instance.account.pk])
+        return reverse('accounts:detail', args=[self.object.account_id])
 
 
-class TransactionDelete(LoginRequiredMixin, PermissionsRequiredMixin, DeleteView):
+class TransactionDelete(LoginRequiredMixin, PermissionsRequiredMixin, FormView):
+    """The transaction is cancelled: it stops counting, but stays in the history of the account with the reason."""
     template_name = 'transaction/delete.html'
-    model = Transaction
-    form_class = TransactionEditForm
-    permissions_required = perms.transaction_edit_perms
+    form_class = TransactionCancelForm
+    permissions_required = perms.transaction_delete_perms
 
-    def get_success_url(self):
-        return reverse('accounts:detail', args=[self.object.account.pk])
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(object=get_object_or_404(Transaction, pk=self.kwargs['pk']), **kwargs)
+
+    def form_valid(self, form):
+        with transaction.atomic():
+            # The lock keeps two administrators from cancelling one transaction twice
+            cancelled = get_object_or_404(Transaction.objects.select_for_update(), pk=self.kwargs['pk'])
+            account_id = cancelled.account_id
+            cancelled.cancel(self.request.user, form.cleaned_data['reason'])
+        messages.success(self.request, _('Transakce je stornovaná.'))
+        return HttpResponseRedirect(reverse('accounts:detail', args=[account_id]))
 
 
 @method_decorator(xframe_options_exempt, name='dispatch')

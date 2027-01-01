@@ -12,7 +12,7 @@
         <th scope="col">{% trans "Poznámka" %}</th>
         <th scope="col">{% trans "Autor" %}</th>
         {% if not preview %}
-            {% ifperm edit_transaction %}
+            {% ifperm change_or_cancel_transaction %}
                 <th scope="col" data-no-sort>{% trans "Akce" %}</th>
             {% endifperm %}
         {% endif %}
@@ -42,12 +42,14 @@
             <td>{{ transaction.note }}</td>
             <td>{% if transaction.author_name %}{{ transaction.author_name }}{% else %}{% trans "Neznámý" %}{% endif %}</td>
             {% if not preview %}
-                {% ifperm edit_transaction %}
+                {% ifperm change_or_cancel_transaction %}
                     <td>
                         <span class="text-nowrap">
-                        <a href="{% url "accounts:transaction_edit" transaction.pk %}">{% trans "Upravit" %}</a>
+                        {% ifperm edit_transaction %}
+                            <a class="me-2" href="{% url "accounts:transaction_edit" transaction.pk %}">{% trans "Upravit" %}</a>
+                        {% endifperm %}
                         {% ifperm delete_transaction %}
-                            <a class="ms-2" href="{% url "accounts:transaction_delete" transaction.pk %}">{% trans "Smazat" %}</a>
+                            <a href="{% url "accounts:transaction_delete" transaction.pk %}">{% trans "Stornovat" %}</a>
                         {% endifperm %}
                         </span>
                     </td>

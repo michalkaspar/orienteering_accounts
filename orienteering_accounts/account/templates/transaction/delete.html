@@ -1,13 +1,25 @@
-{% extends "base.html" %}{% load i18n %}
+{% extends "base.html" %}{% load i18n forms transaction core %}
+
+{% block title %}{% trans "Stornovat transakci" %}{% endblock %}
 
 {% block main_content %}
-    <h1>{% trans "Smazat transakci" %}</h1>
+    <h1>{% trans "Stornovat transakci" %}</h1>
 
     <form method="post" class="edit-form">
         {% csrf_token %}
-        <p>Opravdu chcete smazat transakci "{{ object }}"?</p>
-        {{ form }}
+        <p><strong>{{ object.account.full_name }}</strong><br>
+            {{ object.title }}, {% trans "zadáno" %} {{ object.created|format_date }}: {% transaction_amount object.amount %}{% if object.note %}<br>{{ object.note }}{% endif %}</p>
+        <p>{% trans "Transakce se přestane počítat do stavu konta. Zůstane v úpravách a stornech pod transakcemi, uvidí ji tam i člen." %}</p>
+        {% if object.is_bank_transaction %}
+            <p class="notice">{% trans "Je to platba z banky. Po stornu se vrátí mezi nepřiřazené a půjde přiřadit znovu." %}</p>
+        {% endif %}
+        {% with costs=object.get_remaining_race_costs %}{% if costs %}
+            <div class="notice mb-3">{% trans "Stornuje se jen startovné. Tyhle náklady ze stejného závodu na kontě zůstanou:" %}
+                <ul class="mb-0">{% for cost in costs %}<li>{{ cost.note|default:cost.get_purpose_display }}, {% transaction_amount cost.amount %}</li>{% endfor %}</ul>
+            </div>
+        {% endif %}{% endwith %}
+        {% form_field form.reason %}
         <a href="{% url "accounts:detail" object.account_id %}" class="btn btn-secondary">{% trans "Zpět" %}</a>
-        <button type="submit" class="btn btn-danger">{% trans "Smazat" %}</button>
+        <button type="submit" class="btn btn-danger">{% trans "Stornovat" %}</button>
     </form>
 {% endblock %}
