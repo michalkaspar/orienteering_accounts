@@ -60,6 +60,11 @@ transaction_create_perms = [add_transaction]
 transaction_edit_perms = [edit_transaction]
 transaction_delete_perms = [delete_transaction]
 
+
+def change_or_cancel_transaction(account):
+    return edit_transaction(account) or delete_transaction(account)
+
+
 def add_role(account):
     return account.ifperm(PERMISSION_ADD_ROLE)
 

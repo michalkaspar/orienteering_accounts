@@ -1,0 +1,33 @@
+{% load i18n transaction core %}
+
+{% with changes=account.transaction_changes.all %}{% if changes %}
+<details class="history">
+    <summary>{% trans "Úpravy a storna" %} ({{ changes|length }})</summary>
+    <div class="table-responsive mt-3">
+    <table class="table table-stack" data-no-search>
+        <thead>
+            <tr>
+                <th scope="col">{% trans "Transakce" %}</th>
+                <th scope="col">{% trans "Kdy" %}</th>
+                <th scope="col">{% trans "Co se stalo" %}</th>
+                <th scope="col" data-no-sort>{% trans "Částka" %}</th>
+                <th scope="col" data-no-sort>{% trans "Důvod a další změny" %}</th>
+                <th scope="col">{% trans "Kdo" %}</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for change in changes %}
+            <tr>
+                <td class="card-title">{{ change.before.title }} <span class="text-muted">{% trans "z" %} {{ change.transaction_created|format_date }}</span></td>
+                <td class="date">{{ change.created|format_datetime }}</td>
+                <td>{% if change.is_cancel %}<span class="badge bg-danger">{{ change.get_change_type_display }}</span>{% else %}{{ change.get_change_type_display }}{% endif %}</td>
+                <td><span>{% if change.is_cancel %}<s>{% transaction_amount change.amount_before %}</s>{% else %}{% transaction_amount change.amount_before %}{% if change.is_amount_changed %} → {% transaction_amount change.amount_after %}{% endif %}{% endif %}</span></td>
+                <td><div>{% if change.is_cancel %}{{ change.reason|linebreaksbr }}{% if change.before.note %}<div class="text-muted">{% trans "Poznámka" %}: {{ change.before.note }}</div>{% endif %}{% else %}{% for item in change.text_changes %}<div>{{ item.label }}: {{ item.before|default:"–" }} → {{ item.after|default:"–" }}</div>{% empty %}-{% endfor %}{% endif %}</div></td>
+                <td>{{ change.author_name }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</details>
+{% endif %}{% endwith %}

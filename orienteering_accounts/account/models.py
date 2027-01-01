@@ -1263,6 +1263,121 @@ class Transaction(BaseModel):
     def is_bank_transaction(self) -> bool:
         return self.origin_bank_transaction is not None
 
+    @property
+    def title(self) -> str:
+        if self.is_event and self.origin_entry:
+            return str(self.origin_entry.event)
+        return str(self.get_purpose_display())
+
+    def get_remaining_race_costs(self) -> QuerySet["Transaction"]:
+        """Transport, accommodation and so on of the same race, they stay when only the entry fee is cancelled."""
+        if not self.is_entry or not self.origin_entry_id:
+            return Transaction.objects.none()
+        return Transaction.objects.filter(
+            origin_entry=self.origin_entry_id, purpose=self.TransactionPurpose.ENTRY_OTHER
+        )
+
+    def get_snapshot(self) -> typing.Dict[str, str]:
+        """The values for the history as they are shown, they must not change together with a period or a race."""
+        return {
+            "title": self.title,
+            "amount": f"{self.amount:.2f}",
+            "purpose": str(self.get_purpose_display()),
+            "period": str(self.period) if self.period else "",
+            "note": self.note,
+        }
+
+    def cancel(self, author: Account, reason: str) -> "TransactionChange":
+        """
+        The transaction moves to the history. It does not stay in this table with a flag, because every sum
+        and the settlement of races, which looks for the transactions of an entry, would have to skip it.
+        """
+        with db_transaction.atomic():
+            change = TransactionChange.objects.create(
+                account=self.account,
+                transaction_number=self.pk,
+                transaction_created=self.created,
+                change_type=TransactionChange.ChangeType.CANCEL,
+                before=self.get_snapshot(),
+                reason=reason,
+                author=author,
+                author_name=author.full_name,
+            )
+            self.delete()
+        return change
+
+
+class TransactionChange(BaseModel):
+    """Who changed or cancelled a transaction by hand, when, and what it looked like before."""
+
+    class ChangeType(models.TextChoices):
+        UPDATE = "UPDATE", _("Úprava")
+        CANCEL = "CANCEL", _("Storno")
+
+    account = models.ForeignKey("account.Account", on_delete=models.CASCADE, related_name="transaction_changes")
+    # Not a foreign key, a cancelled transaction does not exist any more
+    transaction_number = models.PositiveIntegerField(db_index=True)
+    transaction_created = models.DateTimeField()
+    change_type = models.CharField(max_length=10, choices=ChangeType.choices)
+    before = models.JSONField()
+    after = models.JSONField(default=dict, blank=True)
+    reason = models.TextField(blank=True, default="", verbose_name=_("Důvod"))
+    author = models.ForeignKey(
+        "account.Account", on_delete=models.SET_NULL, null=True, related_name="made_transaction_changes"
+    )
+    author_name = models.CharField(max_length=255)
+
+    class Meta:
+        ordering = ("-created", "-pk")
+
+    def __str__(self):
+        return f"{self.get_change_type_display()} {self.account} {self.before['title']} {self.before['amount']}"
+
+    @classmethod
+    def record_update(
+        cls, transaction: Transaction, before: typing.Dict[str, str], author: Account
+    ) -> typing.Optional["TransactionChange"]:
+        after = transaction.get_snapshot()
+        if after == before:
+            return None
+        return cls.objects.create(
+            account=transaction.account,
+            transaction_number=transaction.pk,
+            transaction_created=transaction.created,
+            change_type=cls.ChangeType.UPDATE,
+            before=before,
+            after=after,
+            author=author,
+            author_name=author.full_name,
+        )
+
+    @property
+    def is_cancel(self) -> bool:
+        return self.change_type == self.ChangeType.CANCEL
+
+    @property
+    def amount_before(self) -> Decimal:
+        return Decimal(self.before["amount"])
+
+    @property
+    def amount_after(self) -> Decimal:
+        return Decimal(self.after["amount"])
+
+    @property
+    def is_amount_changed(self) -> bool:
+        return not self.is_cancel and self.before["amount"] != self.after["amount"]
+
+    @property
+    def text_changes(self) -> typing.List[dict]:
+        """The changed values besides the amount."""
+        if self.is_cancel:
+            return []
+        labels = (("purpose", _("Účel")), ("period", _("Období")), ("note", _("Poznámka")))
+        return [
+            {"label": label, "before": self.before[name], "after": self.after[name]}
+            for name, label in labels if self.before[name] != self.after[name]
+        ]
+
 
 class MembershipEmail(BaseModel):
     """Automatic membership e-mail that has been sent, so that nobody gets it twice."""

@@ -71,3 +71,5 @@ $(function() {
         {% include "account/includes/transactions_table.html" with transactions=account.get_transactions_descendant_other show_init_balance=True show_other_years_sum=False %}
     </div>
 </div>
+
+{% include "account/includes/transaction_changes.html" %}
