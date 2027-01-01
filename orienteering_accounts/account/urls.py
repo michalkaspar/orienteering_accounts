@@ -1,5 +1,6 @@
 from django.urls import path, re_path, include
 
+from orienteering_accounts.account.views import ComplaintCreateView, ComplaintListView, ComplaintAnswerView
 from orienteering_accounts.account.views import (
     AccountListView, AccountExportView, AccountDetailView, AccountEditView, TransactionCreate, RoleListView,
     RoleAddView, RoleEditView, AccountTransactionsEmbeddedView, AccountTransactionsView, PaymentPeriodEditView,
@@ -55,6 +56,9 @@ urlpatterns = [
     path('transaction/<int:pk>/delete/', TransactionDelete.as_view(), name='transaction_delete'),
     path('transactions/', AccountTransactionsEmbeddedView.as_view(), name='embedded'),
     path('transactions/<uuid:key>/', AccountTransactionsView.as_view(), name='transactions'),
+    path('transactions/<uuid:key>/<int:pk>/complaint/', ComplaintCreateView.as_view(), name='complaint_add'),
+    path('complaints/', ComplaintListView.as_view(), name='complaints'),
+    path('complaints/<int:pk>/', ComplaintAnswerView.as_view(), name='complaint_answer'),
     path('bank-transactions/', BankTransactionListView.as_view(), name='bank_transactions'),
     path('all-bank-transactions/', AllBankTransactionsView.as_view(), name='all_bank_transactions'),
     path('all-bank-transactions/<int:pk>/assign/', BankTransactionAssignView.as_view(), name='bank_transaction_assign'),

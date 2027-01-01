@@ -11,7 +11,7 @@ from django.utils import timezone
 from django.forms import ModelForm
 from django.utils.translation import ugettext_lazy as _
 
-from orienteering_accounts.account.models import Transaction, Role, Permission, Account, PaymentPeriod, MembershipSeason, \
+from orienteering_accounts.account.models import Transaction, TransactionComplaint, Role, Permission, Account, PaymentPeriod, MembershipSeason, \
     BankTransaction
 from orienteering_accounts.account.tokens import build_password_link
 
@@ -130,6 +130,24 @@ class MembershipSeasonForm(forms.ModelForm):
                 self.add_error(field, _('Datum musí být v roce, pro který příspěvky platí'))
 
         return cleaned_data
+
+
+class ComplaintForm(forms.ModelForm):
+    class Meta:
+        model = TransactionComplaint
+        fields = ['message']
+        widgets = {'message': forms.Textarea(attrs={'rows': 5})}
+
+
+class ComplaintAnswerForm(forms.ModelForm):
+    class Meta:
+        model = TransactionComplaint
+        fields = ['answer']
+        widgets = {'answer': forms.Textarea(attrs={'rows': 5})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['answer'].required = True
 
 
 class TransactionEditForm(forms.ModelForm):

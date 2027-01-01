@@ -473,6 +473,19 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--skob-navy); }
 .tx-expand-icon::before { content: "+"; }
 .tx-expand-icon[aria-expanded="true"]::before { content: "\2212"; }
 
+.tx-complaint-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.9rem;
+    height: 1.9rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--skob-field);
+}
+.tx-complaint-icon:hover, .tx-complaint-icon:focus-visible, .tx-complaint-icon[aria-expanded="true"] { color: var(--skob-navy); }
+
 .table > tbody > tr.tx-details-row > td { padding: 0; border: 0; }
 .tx-details { padding: 0.9rem 1.25rem 1.1rem 3.7rem; border-bottom: 1px solid var(--skob-line); background: #f8f9fb; }
 .tx-details .table { width: auto; }

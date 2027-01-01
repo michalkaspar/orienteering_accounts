@@ -1,0 +1,3 @@
+{% load i18n %}{% if preview or request.user == account %}{% with complaint=transaction.last_complaint %}{% if complaint %}
+<div class="small fw-normal"><a class="text-muted" target="_top" href="{% url "accounts:complaint_add" account.key transaction.pk %}">{% if complaint.answered %}{% trans "Reklamace vyřízena" %}{% else %}{% trans "Reklamace čeká na odpověď" %}{% endif %}</a></div>
+{% endif %}{% endwith %}{% endif %}

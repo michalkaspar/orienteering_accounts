@@ -1,0 +1,3 @@
+{% load i18n %}{% if preview or request.user == account %}{% if not transaction.last_complaint %}
+<div class="small text-muted">{% trans "Něco nesedí?" %} <a class="text-muted" target="_top" href="{% url "accounts:complaint_add" account.key transaction.pk %}">{% trans "Reklamovat platbu" %}</a></div>
+{% endif %}{% endif %}
