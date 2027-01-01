@@ -1,0 +1,12 @@
+{% extends "emails/base.html" %}
+{% load core %}
+
+{% block body %}
+<h1>Odpověď na reklamaci platby</h1>
+<p>Ahoj,</p>
+<p>{{ complaint.answered_by }} odpovídá na tvoji reklamaci platby <strong>{{ complaint.title }}</strong> na částku {{ complaint.amount|floatformat:"0g" }} Kč:</p>
+{{ complaint.answer|linebreaks }}
+{% url "accounts:transactions" complaint.account.key as path %}{% project_url path as link %}
+{% include "emails/includes/button.html" with url=link label="Otevřít moje platby" %}
+<p>Ještě něco nesedí? Odpověz na tenhle e-mail.</p>
+{% endblock %}

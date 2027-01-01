@@ -1,0 +1,36 @@
+{% extends "base.html" %}{% load i18n transaction core %}
+
+{% block title %}{% trans "Reklamace plateb" %}{% endblock %}
+
+{% block main_content %}
+    <div class="page-header"><h1>{% trans "Reklamace plateb" %}</h1></div>
+
+    {% if object_list %}
+    <div class="table-responsive">
+    <table class="table table-stack">
+        <thead>
+            <tr>
+                <th scope="col">{% trans "Člen" %}</th>
+                <th scope="col">{% trans "Platba" %}</th>
+                <th scope="col" class="num">{% trans "Částka" %}</th>
+                <th scope="col">{% trans "Reklamováno" %}</th>
+                <th scope="col">{% trans "Stav" %}</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for complaint in object_list %}
+            <tr>
+                <td class="card-title"><a href="{% url "accounts:complaint_answer" complaint.pk %}">{{ complaint.account.full_name_inv }}</a></td>
+                <td>{{ complaint.title }}</td>
+                <td class="num">{% transaction_amount complaint.amount %}</td>
+                <td class="date">{{ complaint.created|format_datetime }}</td>
+                <td>{% if complaint.answered %}{% trans "Vyřízeno" %}{% else %}<span class="badge bg-danger">{% trans "Čeká na odpověď" %}</span>{% endif %}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% else %}
+        <p>{% trans "Nikdo zatím žádnou platbu nereklamoval." %}</p>
+    {% endif %}
+{% endblock main_content %}

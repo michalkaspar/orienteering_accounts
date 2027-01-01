@@ -1,0 +1,38 @@
+{% extends "base.html" %}{% load i18n forms transaction core account %}
+
+{% block title %}{% trans "Reklamace platby" %}{% endblock %}
+
+{% block main_content %}
+    <div class="page-header"><h1>{% trans "Reklamace platby" %}</h1></div>
+
+    <dl class="panel facts">
+        <div><dt>{% trans "Člen" %}</dt><dd><a href="{% url "accounts:detail" object.account_id %}">{{ object.account.full_name }}</a></dd></div>
+        <div><dt>{% trans "Platba" %}</dt><dd>{{ object.title }}</dd></div>
+        <div><dt>{% trans "Datum platby" %}</dt><dd>{{ object.transaction_created|format_datetime }}</dd></div>
+        <div><dt>{% trans "Částka" %}</dt><dd>{% transaction_amount object.amount %}</dd></div>
+        <div><dt>{% trans "Reklamováno" %}</dt><dd>{{ object.created|format_datetime }}{% if object.is_late %} ({% trans "po termínu" %}){% endif %}</dd></div>
+    </dl>
+
+    <div class="panel">{{ object.message|linebreaks }}</div>
+
+    {% if object.transaction_id %}
+        <p><a href="{% url "accounts:transaction_edit" object.transaction_id %}">{% trans "Upravit platbu" %}</a></p>
+    {% else %}
+        <p class="text-muted">{% trans "Platba už v ISu není." %}</p>
+    {% endif %}
+
+    {% if object.answered %}
+        <div class="panel">
+            <p class="text-muted mb-1">{% trans "Odpověď" %}, {{ object.answered_by }}, {{ object.answered|format_datetime }}</p>
+            {{ object.answer|linebreaks }}
+        </div>
+        <a href="{% url "accounts:complaints" %}" class="btn btn-secondary">{% trans "Zpět" %}</a>
+    {% else %}
+        <form method="post" class="edit-form">
+            {% csrf_token %}
+            {% form_field form.answer %}
+            <a href="{% url "accounts:complaints" %}" class="btn btn-secondary">{% trans "Zpět" %}</a>
+            <button type="submit" class="btn btn-success">{% trans "Odeslat odpověď a vyřídit" %}</button>
+        </form>
+    {% endif %}
+{% endblock main_content %}

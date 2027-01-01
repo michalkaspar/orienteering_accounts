@@ -1,0 +1,13 @@
+{% extends "emails/base.html" %}
+{% load core transaction %}
+
+{% block body %}
+<h1>Reklamace platby</h1>
+<p>Ahoj,</p>
+<p><strong>{{ complaint.account.full_name }}</strong> ({{ complaint.account.registration_number }}) reklamuje platbu <strong>{{ complaint.title }}</strong> z {{ complaint.transaction_created|format_datetime }} na částku {{ complaint.amount|floatformat:"0g" }} Kč.{% if complaint.is_late %} Od zaúčtování uplynulo víc než {{ complaint.TERM_DAYS }} dnů.{% endif %}</p>
+<p>Co na ní nesedí:</p>
+{{ complaint.message|linebreaks }}
+{% url "accounts:complaint_answer" complaint.pk as path %}{% project_url path as link %}
+{% include "emails/includes/button.html" with url=link label="Vyřídit reklamaci" %}
+<p>Když odpovíš v ISu, reklamace se označí jako vyřízená. Odpověď na tenhle e-mail jde přímo členovi, ale v ISu zůstane reklamace otevřená.</p>
+{% endblock %}

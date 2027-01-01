@@ -1,0 +1,44 @@
+{% extends "base.html" %}{% load i18n forms transaction core %}
+
+{% block title %}{% trans "Reklamovat platbu" %}{% endblock %}
+
+{% block main_content %}
+    <div class="page-header"><h1>{% trans "Reklamovat platbu" %}</h1></div>
+
+    <dl class="panel facts">
+        <div><dt>{% trans "Platba" %}</dt><dd>{{ transaction.title }}</dd></div>
+        <div><dt>{% trans "Datum" %}</dt><dd>{{ transaction.created|format_datetime }}</dd></div>
+        <div><dt>{% trans "Částka" %}</dt><dd>{% transaction_amount transaction.amount_with_others %}</dd></div>
+        {% if transaction.note %}<div><dt>{% trans "Poznámka" %}</dt><dd>{{ transaction.note }}</dd></div>{% endif %}
+    </dl>
+
+    {% for complaint in complaints %}
+        <div class="panel">
+            <p class="text-muted mb-1">{% trans "Reklamace z" %} {{ complaint.created|format_datetime }}</p>
+            <div>{{ complaint.message|linebreaks }}</div>
+            {% if complaint.answered %}
+                <p class="text-muted mb-1">{% trans "Odpověď" %}, {{ complaint.answered_by }}, {{ complaint.answered|format_datetime }}</p>
+                <div>{{ complaint.answer|linebreaks }}</div>
+            {% else %}
+                <p class="mb-0"><strong>{% trans "Čeká na odpověď" %}</strong></p>
+            {% endif %}
+        </div>
+    {% endfor %}
+
+    {% if open_complaint %}
+        <a href="{{ back_url }}" class="btn btn-secondary">{% trans "Zpět" %}</a>
+    {% else %}
+        <form method="post" class="edit-form">
+            {% csrf_token %}
+            {% if is_late %}
+                <p>{% blocktrans %}Platba je starší než {{ term_days }} dnů, což je podle podmínek termín pro reklamaci. Napsat můžeš i tak, ale nemusíme ji už uznat.{% endblocktrans %}</p>
+            {% endif %}
+            {% form_field form.message %}
+            <a href="{{ back_url }}" class="btn btn-secondary">{% trans "Zpět" %}</a>
+            <button type="submit" class="btn btn-success">{% trans "Odeslat reklamaci" %}</button>
+        </form>
+    {% endif %}
+{% endblock main_content %}
+
+{% block right-sidebar %}
+{% endblock %}

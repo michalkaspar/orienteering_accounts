@@ -34,11 +34,11 @@ from orienteering_accounts.account.forms import TransactionAddForm, AccountEditF
     TransactionEditForm, MembershipSeasonForm, BankTransactionAssignForm
 from orienteering_accounts.account.models import Transaction, Account, PaymentPeriod, BankTransaction, MembershipSeason
 from orienteering_accounts.account import perms
-from orienteering_accounts.account.forms import RoleForm
+from orienteering_accounts.account.forms import RoleForm, ComplaintForm, ComplaintAnswerForm
 from orienteering_accounts.account.oidc import revoke_oauth_tokens
 from orienteering_accounts.account.membership_check import get_membership_check
 from orienteering_accounts.account.personal_data import PersonalDataForm, load_member, save_to_oris
-from orienteering_accounts.account.models import Role, password_link_valid_for
+from orienteering_accounts.account.models import Role, TransactionComplaint, password_link_valid_for
 
 
 from django.contrib.auth.views import LoginView, PasswordChangeView, PasswordResetView, PasswordResetDoneView, \
@@ -484,6 +484,96 @@ class AccountTransactionsView(TemplateView):
             account=self.account
         )
         return context_data
+
+
+def send_after_commit(send):
+    """The complaint is kept even when the mail server is down."""
+    def run():
+        try:
+            send()
+        except Exception:
+            logger.exception('Sending an e-mail about a payment complaint failed.')
+    transaction.on_commit(run)
+
+
+class ComplaintCreateView(CreateView):
+    """Whoever can open the payments of the member (they need no login, only the key) can complain about them."""
+    template_name = 'account/complaint/create.html'
+    form_class = ComplaintForm
+
+    @transaction.atomic
+    def dispatch(self, request, *args, **kwargs):
+        self.account = get_object_or_404(Account, key=kwargs['key'])
+        # The lock keeps a double click from sending two complaints
+        self.transaction = get_object_or_404(
+            self.account.transactions.select_for_update(of=('self',)), pk=kwargs['pk'])
+        self.open_complaint = self.transaction.complaints.filter(answered__isnull=True).first()
+        return super().dispatch(request, *args, **kwargs)
+
+    def post(self, request, *args, **kwargs):
+        if self.open_complaint:
+            messages.info(request, _('Tahle platba už je reklamovaná, čeká na odpověď.'))
+            return HttpResponseRedirect(self.get_success_url())
+        return super().post(request, *args, **kwargs)
+
+    def form_valid(self, form):
+        complaint = form.save(commit=False)
+        complaint.account = self.account
+        complaint.transaction = self.transaction
+        # Other payments are told apart only by the note
+        complaint.title = ': '.join(filter(None, [self.transaction.title, self.transaction.note]))[:255]
+        complaint.amount = self.transaction.amount_with_others
+        complaint.transaction_created = self.transaction.created
+        complaint.save()
+        send_after_commit(complaint.send_to_administrators)
+        messages.success(self.request, _('Reklamace je odeslaná. Odpověď ti přijde e-mailem a najdeš ji i u platby.'))
+        return HttpResponseRedirect(self.get_success_url())
+
+    def get_success_url(self):
+        return reverse('accounts:transactions', args=[self.account.key])
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(
+            account=self.account, transaction=self.transaction, open_complaint=self.open_complaint,
+            complaints=self.transaction.complaints.all(), is_late=self.transaction.is_past_complaint_term,
+            term_days=TransactionComplaint.TERM_DAYS, back_url=self.get_success_url(), **kwargs)
+
+
+class ComplaintListView(LoginRequiredMixin, PermissionsRequiredMixin, ListView):
+    template_name = 'account/complaint/list.html'
+    permissions_required = perms.complaint_perms
+    queryset = TransactionComplaint.objects.select_related('account')
+
+
+class ComplaintAnswerView(LoginRequiredMixin, PermissionsRequiredMixin, UpdateView):
+    template_name = 'account/complaint/answer.html'
+    permissions_required = perms.complaint_perms
+    form_class = ComplaintAnswerForm
+    success_url = reverse_lazy('accounts:complaints')
+
+    @transaction.atomic
+    def dispatch(self, request, *args, **kwargs):
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_queryset(self):
+        return TransactionComplaint.objects.select_related('account').select_for_update(of=('self',))
+
+    def post(self, request, *args, **kwargs):
+        if self.get_object().answered:
+            messages.info(request, _('Na tuhle reklamaci už někdo odpověděl.'))
+            return HttpResponseRedirect(request.path)
+        return super().post(request, *args, **kwargs)
+
+    def form_valid(self, form):
+        complaint = form.save(commit=False)
+        complaint.mark_answered(self.request.user.full_name)
+        account = complaint.account
+        if any(account.email_recipients):
+            send_after_commit(complaint.send_answer)
+            messages.success(self.request, _('Reklamace je vyřízená, odpověď odchází členovi e-mailem.'))
+        else:
+            messages.warning(self.request, _('Reklamace je vyřízená. Člen nemá v ISu e-mail, odpověď uvidí jen u platby.'))
+        return HttpResponseRedirect(self.get_success_url())
 
 
 class RoleListView(LoginRequiredMixin, PermissionsRequiredMixin, ListView):

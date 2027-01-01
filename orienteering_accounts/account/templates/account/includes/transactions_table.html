@@ -25,9 +25,12 @@
                 {% if transaction.costs or transaction.is_entry and transaction.other_debts or transaction.is_bank_transaction %}
                     <button type="button" class="tx-expand-icon collapsed" data-bs-toggle="collapse" data-bs-target="#tx-details-{{ transaction.id }}"
                             aria-controls="tx-details-{{ transaction.id }}" aria-expanded="false" aria-label="{% trans "Podrobnosti" %}"></button>
+                {% elif preview and not transaction.last_complaint or request.user == account and not transaction.last_complaint %}
+                    <button type="button" class="tx-complaint-icon collapsed" data-bs-toggle="collapse" data-bs-target="#tx-details-{{ transaction.id }}"
+                            aria-controls="tx-details-{{ transaction.id }}" aria-expanded="false" aria-label="{% trans "Něco nesedí?" %}"><i class="far fa-question-circle" aria-hidden="true"></i></button>
                 {% endif %}
             </td>
-            <td class="card-title">{% if transaction.is_event and transaction.origin_entry %}{{ transaction.origin_entry.event }}{% else %}{{ transaction.get_purpose_display }}{% endif %}</td>
+            <td class="card-title">{% if transaction.is_event and transaction.origin_entry %}{{ transaction.origin_entry.event }}{% else %}{{ transaction.get_purpose_display }}{% endif %}{% include "account/includes/complaint_state.html" %}</td>
             <td class="date">{{ transaction.created|format_datetime }}</td>
             <td class="num">
                 {% if transaction.is_club_membership %}
@@ -79,6 +82,7 @@
                                 {% endfor %}
                                 </tbody>
                             </table>
+                            {% include "account/includes/complaint_link.html" %}
                         </div>
                     </div>
                 </td>
@@ -104,6 +108,7 @@
                                 {% endfor %}
                                 </tbody>
                             </table>
+                            {% include "account/includes/complaint_link.html" %}
                         </div>
                     </div>
                 </td>
@@ -121,6 +126,17 @@
                                 <div class="text-muted">{% trans "Žádné další informace nejsou k dispozici" %}</div>
                             {% endif %}
                             {% endwith %}
+                            {% include "account/includes/complaint_link.html" %}
+                        </div>
+                    </div>
+                </td>
+            </tr>
+        {% elif preview and not transaction.last_complaint or request.user == account and not transaction.last_complaint %}
+            <tr class="tx-details-row">
+                <td colspan="100">
+                    <div id="tx-details-{{ transaction.id }}" class="collapse">
+                        <div class="tx-details">
+                            {% include "account/includes/complaint_link.html" %}
                         </div>
                     </div>
                 </td>

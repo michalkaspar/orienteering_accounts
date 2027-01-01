@@ -56,6 +56,7 @@ def delete_transaction(account):
     return account.ifperm(PERMISSION_DELETE_TRANSACTION)
 
 transaction_create_perms = [add_transaction]
+complaint_perms = [edit_transaction]
 
 transaction_edit_perms = [edit_transaction]
 transaction_delete_perms = [delete_transaction]

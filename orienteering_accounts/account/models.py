@@ -566,7 +566,7 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
     ) -> typing.List["Transaction"]:
         from orienteering_accounts.entry.models import EntryCost
 
-        qs = self.transactions.order_by("-created")
+        qs = self.transactions.order_by("-created").prefetch_related("complaints")
 
         if filters:
             qs = qs.filter(filters)
@@ -1245,6 +1245,31 @@ class Transaction(BaseModel):
         return reverse("accounts:detail", args=[self.account.pk])
 
     @property
+    def title(self) -> str:
+        if self.is_event and self.origin_entry:
+            return str(self.origin_entry.event)
+        return self.get_purpose_display()
+
+    @property
+    def amount_with_others(self) -> Decimal:
+        """The amount the member sees: the other costs of a race are in one row with the entry fee."""
+        if not self.is_entry or not self.origin_entry_id:
+            return self.amount
+        others = self.account.transactions.filter(
+            purpose=self.TransactionPurpose.ENTRY_OTHER, origin_entry=self.origin_entry_id
+        )
+        return self.amount + sum((other.amount for other in others), Decimal(0))
+
+    @property
+    def last_complaint(self) -> typing.Optional["TransactionComplaint"]:
+        # Not first(), it would ignore the prefetched ones
+        return next(iter(self.complaints.all()), None)
+
+    @property
+    def is_past_complaint_term(self) -> bool:
+        return timezone.now() - self.created > timedelta(days=TransactionComplaint.TERM_DAYS)
+
+    @property
     def is_event(self):
         return self.purpose in [
             self.TransactionPurpose.ENTRY,
@@ -1280,6 +1305,60 @@ class MembershipEmail(BaseModel):
         constraints = [
             models.UniqueConstraint(fields=["account", "year", "kind"], name="unique_membership_email"),
         ]
+
+
+class TransactionComplaint(BaseModel):
+    """A member says that a payment is wrong. The payment is copied, it may be changed or deleted before the answer."""
+
+    TERM_DAYS = 30  # terms of service, 5.5
+
+    account = models.ForeignKey("account.Account", on_delete=models.CASCADE, related_name="complaints")
+    transaction = models.ForeignKey(
+        "account.Transaction", on_delete=models.SET_NULL, null=True, related_name="complaints"
+    )
+    title = models.CharField(max_length=255)
+    amount = models.DecimalField(decimal_places=2, max_digits=9)
+    transaction_created = models.DateTimeField()
+    message = models.TextField(max_length=2000, verbose_name=_("Co na platbě nesedí"))
+    answer = models.TextField(blank=True, default="", verbose_name=_("Odpověď členovi"))
+    answered = models.DateTimeField(null=True)
+    answered_by = models.CharField(max_length=255, blank=True, default="")
+
+    class Meta:
+        ordering = (models.F("answered").desc(nulls_first=True), "-created")  # the waiting ones first
+        constraints = [
+            models.UniqueConstraint(
+                fields=["transaction"], condition=Q(answered__isnull=True), name="unique_open_complaint"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.account}: {self.title}"
+
+    @property
+    def is_late(self) -> bool:
+        return self.created - self.transaction_created > timedelta(days=self.TERM_DAYS)
+
+    def mark_answered(self, author_name: str) -> None:
+        self.answered = timezone.now()
+        self.answered_by = author_name
+        self.save()
+
+    def send_to_administrators(self) -> None:
+        email_utils.send_email(
+            recipient_list=settings.PAYMENT_COMPLAINT_SEND_TO,
+            subject=f"Reklamace platby - {self.account.full_name} {self.account.registration_number}",
+            html_content=render_to_string("emails/complaint_created.html", {"complaint": self}),
+            reply_to=list(filter(None, self.account.email_recipients)),
+        )
+
+    def send_answer(self) -> None:
+        email_utils.send_email(
+            recipient_list=list(filter(None, self.account.email_recipients)),
+            subject=f"Odpověď na reklamaci platby - {self.account.full_name} {self.account.registration_number}",
+            html_content=render_to_string("emails/complaint_answered.html", {"complaint": self}),
+            reply_to=settings.PAYMENT_COMPLAINT_SEND_TO,
+        )
 
 
 class BankTransaction(BaseModel):
